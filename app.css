@@ -3706,3 +3706,36 @@ textarea.tm-input { resize: vertical; line-height: 1.5; }
 
 .ml-head .app-link:first-of-type { margin-left:auto; }
 input::placeholder, textarea::placeholder, .gym-input::placeholder { color:#a5aec1; opacity:1; }
+
+/* Keep phone layout stable while sync and touch feedback change. */
+.offline-banner { min-height: 1.4em; line-height: 1.4; }
+.settings-body { overflow-anchor: none; min-height: 0; }
+.settings-feature { align-items: center; min-height: 48px; cursor: pointer; gap: .85rem; }
+.settings-feature .settings-checkbox {
+  appearance: none; -webkit-appearance: none; margin: 0; padding: 0;
+  width: 2.35rem; height: 1.4rem; border-radius: 1rem; border: 1px solid var(--line);
+  display: grid; align-items: center; background: rgba(148,163,184,.24); cursor: pointer;
+}
+.settings-feature .settings-checkbox::before {
+  content: ""; width: 1rem; height: 1rem; border-radius: 50%;
+  background: var(--ink); transform: translateX(.14rem); box-shadow: 0 1px 4px #0004;
+}
+.settings-feature .settings-checkbox:checked { background: var(--accent); }
+.settings-feature .settings-checkbox:checked::before { transform: translateX(1.08rem); background: #091419; }
+.settings-feature .settings-checkbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.settings-feature:has(:checked) .settings-feature-name { color: var(--accent); }
+.settings-feature, .settings-section summary, .tile, button { touch-action: manipulation; }
+@media (prefers-reduced-motion: no-preference) {
+  .settings-feature .settings-checkbox, .settings-section, .settings-submit, .tile {
+    transition: background-color .18s, border-color .18s, color .18s, transform .16s;
+  }
+  .settings-feature .settings-checkbox::before, .settings-section > summary::after {
+    transition: transform .22s cubic-bezier(.22,1,.36,1), background-color .16s;
+  }
+  .settings-feature-name { transition: color .18s; }
+  .settings-section[open] { border-color: rgba(125,220,236,.24); }
+  .settings-section[open] > :not(summary) { animation: andrewReveal .18s ease-out; }
+  .settings-panel,.finance-panel,.gym-panel,.wishlist-panel { animation: andrewReveal .2s ease-out; }
+  .settings-submit:active, .tile:active { transform: scale(.97); }
+  @keyframes andrewReveal { from { opacity: .45; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+}
