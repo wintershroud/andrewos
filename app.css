@@ -1,0 +1,3708 @@
+:root {
+  color-scheme: dark;
+  --bg: #060609; --panel: #101016; --field: #17171f; --line: rgba(255, 255, 255, 0.09);
+  --glass: rgba(255, 255, 255, 0.035); --glass-strong: rgba(17, 17, 24, 0.78);
+  --ink: #f2f2f5; --dim: #9a9aa8;
+  --ok: #8fd460; --bad: #ff7a68; --warn: #ffb454;
+  --accent: #7ddcec;
+  /* Earned progress only: finished habits and the day's ring. */
+  --violet: #a78bfa; --cyan: #22d3ee;
+  --earned: linear-gradient(135deg, var(--violet), var(--cyan));
+  /* Apple devices use their own face; everything else gets Geist. */
+  --sans: -apple-system, "Geist", system-ui, "Segoe UI", sans-serif;
+  --scrim: rgba(3, 3, 6, 0.72);
+  /* Type: six steps; nothing under 12px but the tab bar's labels. */
+  --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.9375rem; --t-base: 1rem; --t-lg: 1.375rem; --t-xl: 2rem;
+  /* Corners: four steps, plus 0, full pills and circles. */
+  --r-xs: 0.375rem; --r-sm: 0.625rem; --r-md: 1rem; --r-lg: 1.5rem;
+  /* The rail beside an app on a computer, the tab bar under it on a phone. */
+  --rail: 0px; --bar: calc(4.875rem + max(0.75rem, env(safe-area-inset-bottom)));
+}
+
+/* Self-hosted: the CSP (default-src 'self') blocks a cross-origin font. */
+@font-face {
+  font-family: "Geist";
+  src: url("./geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+button, input, select, textarea { font-family: inherit; }
+
+/* overscroll-behavior: none -- no rubber-band. Dragging past the end of a
+   list on iOS peels the whole document away from the viewport edges, and it
+   stops a scroll inside a card chaining out to the document. */
+html { overscroll-behavior: none; background: var(--bg); }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  /* Kills double-tap-to-zoom and its 300ms delay. Pinch is blocked in
+     client/core/zoom-lock.js, because iOS allows it nowhere else. */
+  touch-action: manipulation;
+}
+
+/* The only light in the room: two dim glows behind the glass. */
+#root {
+  position: relative;
+  height: 100dvh;
+  background:
+    radial-gradient(34rem 26rem at 4% -8%, rgba(124, 92, 255, 0.2), transparent 70%),
+    radial-gradient(30rem 30rem at 104% 22%, rgba(34, 211, 238, 0.09), transparent 70%),
+    var(--bg);
+}
+
+/* Set by client/main.js while any app is open. BOTH elements, because which
+   one is the scrolling element is not something you can assume, and the card
+   list too, which is the real scroller on a phone. */
+html:has(body.app-open), body.app-open { overflow: hidden; }
+body.app-open .grid { overflow: hidden; }
+
+/* Phone first: one scrolling column under a floating tab bar. THE DOCUMENT
+   NEVER SCROLLS and the bar is absolute inside the viewport-high root, not
+   fixed: iOS pins `fixed; bottom: 0` to an edge that is not the one you see,
+   and the page showed through underneath it. */
+.shell { height: 100%; }
+.grid {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 0.875rem;
+  /* start, or auto rows stretch to fill; minmax(0, 1fr), or one wide child
+     makes the whole page scroll sideways. */
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  padding: max(1.25rem, calc(env(safe-area-inset-top) + 0.5rem)) 1rem calc(var(--bar) + 0.75rem);
+}
+
+.greeting { padding: 0.25rem 0.25rem 0.375rem; min-width: 0; }
+.greeting-date { color: var(--dim); font-size: var(--t-md); }
+.greeting-name { font-weight: 700; font-size: clamp(2rem, 8vw, 2.5rem); letter-spacing: -0.035em; line-height: 1.15; overflow-wrap: anywhere; }
+.offline-banner { font-size: var(--t-xs); color: var(--dim); margin-top: 0.25rem; }
+
+/* min-height stays auto here: with 0, grid rows shrank below their content
+   and the cards painted over each other. */
+[hidden] { display: none !important; }
+.card {
+  position: relative;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  min-width: 0;
+}
+/* An open row menu hangs over the next card. */
+.card:has(.row-menu-button[aria-expanded="true"]) { z-index: 2; }
+.card > h2 { font-size: var(--t-base); font-weight: 600; letter-spacing: -0.01em; padding: 1rem 1.125rem 0.75rem; }
+.card-body { padding: 0 1.125rem 1.125rem; }
+
+.check {
+  appearance: none;
+  position: relative;
+  width: 1.5rem; height: 1.5rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid; place-content: center;
+  flex: none;
+  transition: background-color 140ms, border-color 140ms, transform 140ms;
+}
+/* The target is a thumb, the circle is not. */
+.check::before { content: ""; position: absolute; inset: -0.625rem; }
+.check:active { transform: scale(0.88); }
+.check:checked { background: var(--earned); border-color: transparent; }
+.check:checked::after {
+  content: "";
+  width: 0.375rem; height: 0.6875rem;
+  border: solid #08080d;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check:indeterminate { border-color: var(--accent); }
+.check:indeterminate::after { content: ""; width: 0.6rem; height: 2px; background: var(--accent); }
+
+/* Tab bar on a phone, rail on a computer. */
+.dock {
+  position: absolute;
+  /* Over the apps, under sheets: one tap from anywhere to anywhere. */
+  z-index: 45;
+  left: 0.75rem; right: 0.75rem;
+  bottom: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.25rem));
+  padding: 0.375rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 2.25rem;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.dock-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.tile {
+  display: grid; place-items: center; align-content: center; gap: 0.25rem;
+  min-width: 0; min-height: 3.375rem;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 1.875rem;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  transition: background-color 140ms, color 140ms, transform 140ms;
+}
+.tile:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.08); color: var(--ink); }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tile-mark { display: grid; }
+/* Sized by the bar, not the text size, so six labels always fit. */
+.tile-label { font-size: min(0.625rem, 2.56vw); font-weight: 500; line-height: 1.1; white-space: nowrap; }
+.tile-active { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+.tile-pending { opacity: 0.35; }
+.dock-caption { font-size: var(--t-xs); color: var(--dim); text-align: center; margin-top: 0.25rem; }
+.dock-caption[hidden] { display: none; }
+
+@media (hover: hover) {
+  .check:hover { border-color: var(--accent); }
+  .tile:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+  .tile-active:hover { background: rgba(255, 255, 255, 0.1); }
+}
+
+@media (max-width: 860px) {
+  /* 16px EXACTLY: iOS zooms the page in on focus below it and never zooms
+     back out. The :root prefix outranks each control's own class. */
+  :root input:not([type="checkbox"]):not([type="radio"]),
+  :root select,
+  :root textarea {
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 861px) {
+  :root { --rail: 13.5rem; --bar: 0px; }
+  .shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+  .dock {
+    position: static;
+    grid-column: 1; grid-row: 1;
+    display: grid; align-content: start;
+    padding: 1.5rem 0.75rem;
+    border: 0; border-right: 1px solid var(--line); border-radius: 0;
+    background: rgba(255, 255, 255, 0.015);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: none;
+  }
+  .dock-tiles { grid-auto-flow: row; grid-auto-columns: auto; gap: 0.25rem; }
+  .tile {
+    display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); gap: 0.75rem;
+    justify-items: start; align-items: center;
+    min-height: 2.75rem; padding: 0 0.875rem;
+    border-radius: var(--r-sm);
+  }
+  .tile:active { transform: none; }
+  .tile-label { font-size: var(--t-md); }
+  .tile[data-app="settings"] { margin-top: 1rem; }
+
+  .grid {
+    grid-column: 2; grid-row: 1;
+    width: 100%; max-width: 84rem;
+    margin-inline: auto;
+    padding: 2.5rem 2.5rem 2rem;
+    gap: 1.25rem;
+    overflow: hidden;
+    /* Each card hugs its list and scrolls inside itself once it is full. */
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .greeting { grid-column: 1 / -1; padding: 0 0.25rem 0.75rem; display: grid; grid-template-columns: 1fr auto; align-items: end; }
+  .greeting-date { grid-column: 1 / -1; }
+  .greeting-name { font-size: 2.5rem; }
+  .card { max-height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .card-body { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+  .card > h2 { padding: 1.25rem 1.375rem 0.875rem; }
+  .card-body { padding: 0 1.375rem 1.375rem; }
+}
+
+/* Login and first-run setup. */
+.auth { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 1.5rem; }
+.auth-panel {
+  width: min(23rem, 100%);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2rem 5rem rgba(0, 0, 0, 0.5);
+  padding: 2rem 1.75rem 1.75rem;
+}
+.auth-heading { overflow-wrap: anywhere; font-weight: 700; font-size: var(--t-xl); letter-spacing: -0.035em; margin-bottom: 1.25rem; }
+.auth-hint { font-size: var(--t-md); line-height: 1.5; color: var(--dim); margin: -0.75rem 0 1.5rem; }
+.auth-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+.auth-label { font-size: var(--t-sm); color: var(--dim); margin-top: 1rem; }
+.auth-label:first-child { margin-top: 0; }
+.auth-input {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-base);
+  min-height: 3rem;
+  min-width: 0;
+  padding: 0 0.875rem;
+  margin-top: 0.375rem;
+}
+.auth-input:focus { outline: none; border-color: var(--accent); }
+.auth-submit {
+  margin-top: 1.25rem;
+  min-height: 3rem;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-base);
+  cursor: pointer;
+}
+@media (hover: hover) { .auth-submit:hover { opacity: 0.9; } }
+.auth-submit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.auth-submit:disabled { opacity: 0.5; cursor: default; }
+.auth-error { margin-top: 0.875rem; font-size: var(--t-sm); color: var(--bad); min-height: 1em; }
+
+/* Habits. A tile per habit; a finished one fills with the gradient. */
+.habits { display: grid; gap: 1rem; }
+.habits-head { display: flex; align-items: center; gap: 1rem; }
+.habits-ring { position: relative; flex: none; width: 4.5rem; height: 4.5rem; display: grid; place-items: center; }
+.habits-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.habits-ring circle { fill: none; stroke-width: 7; }
+.habits-ring-track { stroke: rgba(255, 255, 255, 0.08); }
+.habits-ring-bar { stroke: url(#habits-ring-fill); stroke-linecap: round; transition: stroke-dashoffset 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.habits-ring-bar[hidden] { display: none; }
+.habits-ring-text { font-weight: 600; font-size: var(--t-base); letter-spacing: -0.02em; }
+.habits-left { font-weight: 600; font-size: var(--t-lg); letter-spacing: -0.025em; line-height: 1.2; }
+.habits-caption { font-size: var(--t-md); color: var(--dim); margin-top: 0.125rem; }
+.habits-number { color: var(--ink); font-weight: 600; }
+
+/* padding: 0 is load-bearing: the reset zeroes margin but not the 40px a
+   <ul> ships with. */
+.habits-list { list-style: none; padding: 0; display: grid; gap: 0.625rem; grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr)); }
+
+.habit-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.625rem;
+  align-content: space-between;
+  min-height: 6.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 180ms, border-color 180ms;
+}
+@media (max-width: 600px) {
+  .habits { gap: 0.625rem; }
+  .habit-row { min-height: 4.75rem; gap: 0.375rem; padding: 0.625rem; }
+}
+
+.habit-row-done {
+  border-color: rgba(146, 170, 250, 0.42);
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.3), rgba(34, 211, 238, 0.2));
+}
+.habit-row:has(form) { grid-column: 1 / -1; cursor: default; }
+.habit-control { grid-column: 1; grid-row: 1; display: flex; align-items: center; }
+.habit-row-quantity .habit-control { grid-column: 1 / -1; grid-row: 2; }
+.habit-info { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 0.25rem; }
+.habit-row-quantity .habit-info { grid-row: 1; padding-right: 1.75rem; }
+.habit-name-row { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
+.habit-name { font-size: var(--t-md); font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+.habit-badge { font-size: var(--t-xs); color: var(--warn); }
+.habit-streak { display: block; font-size: var(--t-xs); color: var(--dim); margin-top: 0.125rem; }
+.habit-row-done .habit-streak { color: #c9c9d8; }
+
+.habit-stepper { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; width: 100%; }
+.habit-step {
+  position: relative;
+  flex: none;
+  display: grid; place-items: center;
+  width: 2rem; height: 2rem;
+  border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font-size: var(--t-base); line-height: 1;
+  cursor: pointer;
+}
+.habit-step::before { content: ""; position: absolute; inset: -0.375rem; }
+.habit-step:active { background: rgba(255, 255, 255, 0.2); }
+.habit-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.habit-qty { font-size: var(--t-sm); text-align: center; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+
+/* One overflow control per row, absolutely positioned so opening it never
+   moves the rows beneath. */
+.row-menu { position: relative; flex: none; }
+.habit-row > .row-menu { position: absolute; top: 0.25rem; right: 0.25rem; }
+.habit-row:has(form) > .row-menu { display: none; }
+.row-menu-button {
+  background: transparent;
+  border: 0;
+  color: var(--dim);
+  cursor: pointer;
+  width: 2.25rem; height: 2.25rem;
+  border-radius: 50%;
+  font-size: var(--t-base);
+  line-height: 1;
+  padding: 0;
+}
+.row-menu-button[aria-expanded="true"] { color: var(--ink); background: rgba(255, 255, 255, 0.08); }
+@media (hover: hover) { .row-menu-button:hover { color: var(--ink); background: rgba(255, 255, 255, 0.08); } }
+.row-menu-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.row-menu-items {
+  position: absolute;
+  right: 0; top: 100%;
+  z-index: 5;
+  margin: 0.125rem 0 0;
+  padding: 0.375rem;
+  list-style: none;
+  background: #1a1a23;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-md);
+  box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.6);
+  min-width: 9.5rem;
+}
+/* A tile at the left edge opens its menu to the right. */
+.row-menu-items-right { right: auto; left: 0; }
+.row-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: var(--t-md);
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--r-sm);
+}
+.row-menu-item:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+@media (hover: hover) { .row-menu-item:hover { background: rgba(255, 255, 255, 0.08); outline: none; } }
+.row-menu-item:disabled { opacity: 0.5; cursor: default; }
+/* Archive, armed and waiting for its second click. */
+.habit-action-armed { color: var(--warn); }
+@media (hover: hover) { .habit-action-armed:hover { color: var(--warn); } }
+
+.habits-rename-form, .habits-add-form { display: grid; gap: 0.625rem; }
+.habits-edit-quantity { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.5rem; }
+.habits-edit-quantity[hidden], .habits-add-form[hidden], .habits-add-field[hidden] { display: none; }
+.habits-edit-note { font-size: var(--t-xs); color: var(--dim); }
+.habits-add-field { display: grid; gap: 0.25rem; }
+.habits-add-label { font-size: var(--t-sm); color: var(--dim); }
+.habits-rename-input, .habits-add-input, .habits-add-select {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+  min-height: 2.75rem;
+  min-width: 0;
+  width: 100%;
+  padding: 0 0.75rem;
+}
+.habits-rename-input:focus, .habits-add-input:focus, .habits-add-select:focus { outline: none; border-color: var(--accent); }
+.habits-rename-actions { display: flex; gap: 0.5rem; }
+.habits-rename-submit, .habits-add-submit {
+  flex: 1;
+  min-height: 2.75rem;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-md);
+  cursor: pointer;
+}
+@media (hover: hover) { .habits-rename-submit:hover, .habits-add-submit:hover { opacity: 0.9; } }
+.habits-rename-submit:disabled, .habits-add-submit:disabled { opacity: 0.5; cursor: default; }
+.habits-rename-cancel {
+  min-height: 2.75rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: var(--t-md);
+  padding: 0 1rem;
+  cursor: pointer;
+}
+.habits-empty, .habits-error { font-size: var(--t-md); color: var(--dim); padding: 0.5rem 0; grid-column: 1 / -1; }
+.habits-error { color: var(--bad); }
+.habits-add-toggle {
+  min-height: 2.75rem;
+  background: transparent;
+  border: 0;
+  color: var(--dim);
+  font-size: var(--t-md);
+  padding: 0;
+  cursor: pointer;
+}
+@media (hover: hover) { .habits-add-toggle:hover { color: var(--ink); } }
+.habits-add-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.habits-add-form { margin-top: 0.5rem; }
+
+/* Tasks card (Task 15). Same panel/mono-label language as Habits -- no
+   emoji, no pill shapes, same small consistent border-radius -- but the
+   add control is pinned to the TOP of the card rather than the bottom,
+   per the brief, since this is the list the owner edits most. */
+.tasks { display: grid; gap: 0.9rem; }
+
+.tasks-add { margin-bottom: 0.15rem; }
+
+/* Due / Scheduled / Repeat in one row. The form was seven stacked fields,
+   which is most of the card on a phone. Collapses to one column below
+   520px, where three date controls side by side stop being legible. */
+.tasks-add-dates {
+  display: grid;
+  /* Four since Phase 4 added the optional time: Due, Scheduled, At, Repeat. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (max-width: 520px) {
+  .tasks-add-dates { grid-template-columns: minmax(0, 1fr); }
+}
+
+.tasks-add-form { display: grid; gap: 0.55rem; margin-top: 0.65rem; }
+
+.tasks-add-field { display: grid; gap: 0.25rem; }
+/* Same author-vs-UA-stylesheet specificity tie Task 14 hit for
+   .habits-add-field: `display: grid` here and the browser's own
+   `[hidden] { display: none }` are equal specificity, and author styles
+   win regardless of source order -- without this override, toggling the
+   `hidden` property on a field (as the repeat-kind picker below now does
+   per-field) would silently do nothing. */
+.tasks-add-field[hidden] { display: none; }
+.tasks-add-field-wide { grid-column: 1 / -1; }
+
+.tasks-add-label {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+.tasks-add-input, .tasks-add-select, .tasks-add-textarea {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+  padding: 0.45rem 0.55rem;
+  resize: vertical;
+}
+.tasks-add-input:focus, .tasks-add-select:focus, .tasks-add-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.tasks-add-repeat-detail {
+  display: grid;
+  /* Same reasoning as .grid: bare 1fr tracks will not shrink below their
+     content, and the weekday chips are wide. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.tasks-add-repeat-detail[hidden] { display: none; }
+
+.tasks-add-weekdays { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.tasks-add-weekday-option {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  padding: 0.4rem 0.55rem;
+  cursor: pointer;
+}
+.tasks-add-weekday-option input { accent-color: var(--accent); }
+
+.tasks-add-error {
+  font-size: var(--t-xs);
+  color: var(--bad);
+  margin-top: 0.35rem;
+}
+.tasks-add-error[hidden] { display: none; }
+
+.tasks-add-actions { display: flex; gap: 0.5rem; margin-top: 0.15rem; }
+
+.tasks-add-submit {
+  flex: 1;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-md);
+  padding: 0.6rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .tasks-add-submit:hover { opacity: 0.9; } }
+.tasks-add-submit:disabled { opacity: 0.5; cursor: default; }
+
+.tasks-add-cancel {
+  background: var(--field);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: var(--t-md);
+  padding: 0.6rem 0.9rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .tasks-add-cancel:hover { border-color: var(--accent); color: var(--ink); } }
+
+.tasks-list { list-style: none; display: grid; gap: 0.6rem; padding: 0; }
+
+.project-groups { display: grid; }
+
+/* Hovering the middle of a row while dragging nests into it. */
+.nest-target {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The row in your hand. dnd.js translates it to stay under the pointer, so
+   this only has to make it read as lifted off the list and let the pointer
+   see through it.
+
+   pointer-events: none is load-bearing, not decoration: the row now sits
+   under the cursor for the whole gesture, and without this every
+   elementFromPoint hit-test would find the dragged row itself instead of
+   the list underneath it -- nothing would ever be a drop target.
+
+   The old rule faded the row to 0.55 because it stayed in the list and the
+   fade was the only signal. It follows the finger now, so it is opaque. */
+.dragging {
+  position: relative;
+  z-index: 20;
+  pointer-events: none;
+  cursor: grabbing;
+  will-change: transform;
+  background: var(--panel);
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+
+/* While a drag is running, kill text selection and the iOS long-press
+   callout -- both otherwise fire on exactly the gesture that starts a
+   touch drag. */
+body.dnd-active {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Permanently on the rows themselves, not just during a drag. body.dnd-active
+   is added when the long press completes at 220ms, which is a race against
+   iOS's own selection/callout gesture on the same press -- and the callout
+   fires pointercancel, which aborts the drag. Losing text selection on a
+   task title costs nothing; losing the drag was the whole feature. */
+.task-row, .habit-row, .todo-row {
+  -webkit-touch-callout: none;
+}
+@media (hover: none) {
+  .task-row, .habit-row, .todo-row { -webkit-user-select: none; user-select: none; }
+}
+
+[data-dnd-group] > .task-row,
+[data-dnd-group] > .habit-row,
+[data-dnd-group] > .todo-row { cursor: grab; }
+[data-dnd-group] > .task-row:active,
+[data-dnd-group] > .habit-row:active,
+[data-dnd-group] > .todo-row:active { cursor: grabbing; }
+
+/* Subtasks, nested under their parent row. The left rule is what carries
+   the hierarchy -- indentation alone reads as an accident at this row
+   height. */
+.subtask-list {
+  /* Spans every column of .task-row's grid. Without this it lands in the
+     first "auto" column, which then stretches to fit the nested rows and
+     shoves the parent's own title and meta to the right. */
+  grid-column: 1 / -1;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.45rem 0 0.1rem 1.6rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
+}
+
+/* No per-row rule. A line under every task and habit turned a short list
+   into a ledger; the only separation that carries meaning is between
+   projects, which .projects-group-name draws. */
+.task-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.6rem;
+  align-items: start;
+}
+
+/* A FORM APPENDED TO A ROW MUST SPAN IT.
+   He photographed the edit form rendering as a thin strip: title box, notes
+   box and both buttons all about 185px wide inside a 430px row, with a
+   column of empty panel beside them. Nothing was wrong with the form. The row
+   is a three-column grid, the form was its only child, and a lone item goes
+   in column ONE -- the auto-width column sized for a checkbox -- while the
+   1fr column beside it quietly absorbed every remaining pixel. Measured at
+   1440px: `184.594px 226.219px 0px`.
+
+   Editing has since moved into the task panel, which is wide by construction.
+   This rule stays for the "Add subtask" form, which is still appended to a
+   row and would land in exactly the same 185px trap. */
+.task-row > form { grid-column: 1 / -1; }
+
+/* --- One task, opened (client/ui/task-detail.js) ------------------------- */
+
+/* Same overlay/panel language as Settings and the Calendar, one z-index above
+   them: this can be opened FROM the Calendar's own overlay (a reminder is not
+   a task, but the tasks card lives under the calendar sheet on mobile) and a
+   panel that opens behind the thing that opened it is unusable. */
+.task-detail-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  z-index: 60;
+}
+
+.task-detail-panel {
+  width: min(38rem, 100%);
+  max-height: 86dvh;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  display: grid;
+  /* head fixed, body scrolls. min-height: 0 is what lets the body actually
+     BE the scroller rather than growing the panel past the viewport -- the
+     same rule .settings-panel needs, and the same one whose absence on
+     .card caused the cards to overlap on the phone. */
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+}
+
+.task-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.75rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.task-detail-project {
+  font-size: var(--t-xs);
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Just have a X in the corner of the note to close it out." A real ×, not
+   the word Close: it is one glyph in a corner and everybody already knows
+   what it does. Sized as a BOX rather than left as a bare glyph, because a
+   glyph is a 12px target and this is the control the whole panel hangs on.
+   The mobile block below takes it to 44px. */
+.task-detail-close {
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+@media (hover: hover) { .task-detail-close:hover { color: var(--ink); border-color: var(--line); } }
+.task-detail-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.task-detail-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1rem 1.15rem 1.25rem;
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+  min-height: 0;
+}
+
+.task-detail-title-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+}
+.task-detail-check { margin-top: 0.3rem; }
+
+.task-detail-title {
+  font-size: var(--t-base);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-detail-title-done { color: var(--dim); text-decoration: line-through; }
+
+.task-detail-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.task-detail-label {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+.task-detail-copy {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-xs);
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .task-detail-copy:hover { border-color: var(--accent); color: var(--ink); } }
+
+/* THE WHOLE POINT. No line clamp: the row clamps to two lines and this does
+   not, so opening a task is how you read the note. `user-select: text` is not
+   redundant -- the mobile block turns selection OFF on .task-row so a
+   long-press starts a drag, and "copy/paste the note" needs it back. */
+.task-detail-notes {
+  font-size: var(--t-md);
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 0.7rem 0.8rem;
+}
+
+.task-detail-empty {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+.task-detail-actions { display: flex; gap: 0.5rem; margin-top: 0.3rem; }
+
+.task-detail-edit {
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-md);
+  padding: 0.55rem 1.2rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .task-detail-edit:hover { opacity: 0.9; } }
+
+/* The form gets the panel's full width, which is the other half of the fix
+   for the thin edit box -- see the .task-row > form rule. */
+.task-detail-form { width: 100%; }
+.task-detail-form .tasks-add-textarea { min-height: 9rem; }
+
+/* Settings (Task 16). Rendered as an overlay above the dashboard rather than
+   a card in the grid -- see client/ui/settings.js's file comment. Same
+   panel/mono-label language as everything above; the overlay/panel pairing
+   otherwise mirrors .auth/.auth-panel's centered-card shape. */
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  /* Was blur(10px). A full-viewport blurred layer is recomposited on every
+     frame behind a panel that already covers most of it -- most of that cost
+     bought nothing anyone can see. Three pixels reads the same for a fraction
+     of the work, on a phone especially. */
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  z-index: 40;
+}
+
+.settings-panel {
+  width: min(34rem, 100%);
+  max-width: 100%;
+  /* Settings still sizes to its content -- it has one view, so there is
+     nothing for it to jump between. Only the Calendar has modes. */
+  max-height: 88dvh;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.1rem 1.25rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-title {
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: -0.01em;
+}
+
+.settings-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.1rem 1.25rem 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.625rem;
+  min-height: 0;
+}
+
+.settings-section { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-md); }
+.settings-section > summary {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 3.5rem; padding: 0 1.125rem;
+  border-radius: var(--r-md);
+  cursor: pointer; list-style: none;
+}
+.settings-section > summary::-webkit-details-marker { display: none; }
+.settings-section > summary::after {
+  content: ""; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem;
+  border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim);
+  transform: rotate(-45deg); transition: transform 160ms ease;
+}
+.settings-section[open] > summary::after { transform: rotate(45deg); }
+.settings-section > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-section > :not(summary) { margin: 0 1.125rem 0.9rem; max-width: 36rem; }
+.settings-section-heading { font-size: var(--t-base); font-weight: 500; }
+
+.settings-hint {
+  font-size: var(--t-sm);
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+.settings-form { display: grid; gap: 0.55rem; }
+.settings-form, .settings-field, .settings-row, .settings-row-info { min-width: 0; max-width: 100%; }
+.settings-input, .settings-select { box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 2.75rem; }
+
+.settings-field { display: grid; gap: 0.25rem; }
+
+.settings-label {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+.settings-input, .settings-select {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+  padding: 0.45rem 0.55rem;
+}
+.settings-input:focus, .settings-select:focus { outline: none; border-color: var(--accent); }
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--t-md);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.settings-checkbox { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+
+.settings-feature { align-items: flex-start; gap: 0.65rem; padding: 0.35rem 0; }
+.settings-feature .settings-checkbox { margin-top: 0.2rem; flex: none; }
+.settings-feature-text { display: grid; gap: 0.15rem; min-width: 0; }
+.settings-feature-name { font-size: var(--t-base); }
+.settings-feature-detail { font-size: var(--t-xs); color: var(--dim); line-height: 1.45; }
+
+.settings-submit {
+  justify-self: start;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-md);
+  padding: 0.55rem 1rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .settings-submit:hover { opacity: 0.9; } }
+.settings-submit:disabled { opacity: 0.5; cursor: default; }
+
+.settings-danger {
+  justify-self: start;
+  background: var(--field);
+  color: var(--bad);
+  border: 1px solid var(--bad);
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--t-sm);
+  padding: 0.55rem 1rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .settings-danger:hover { opacity: 0.85; } }
+.settings-danger:disabled { opacity: 0.5; cursor: default; }
+
+.settings-error {
+  font-size: var(--t-sm);
+  color: var(--bad);
+  min-height: 1em;
+}
+
+.settings-success {
+  font-size: var(--t-sm);
+  color: var(--ok);
+  min-height: 1em;
+}
+
+.settings-list { display: grid; gap: 0.55rem; }
+/* Same author-vs-UA-stylesheet specificity tie .habits-add-field and
+   .tasks-add-field already document: `display: grid` here and the
+   browser's own `[hidden] { display: none }` are equal specificity and the
+   author rule wins, so hiding the archived list by setting its `hidden`
+   property would silently do nothing without this. */
+.settings-list[hidden] { display: none; }
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-row-info { display: grid; gap: 0.2rem; min-width: 0; }
+
+.settings-row-name { font-size: var(--t-md); color: var(--ink); }
+
+.settings-row-meta {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+.settings-row-reason { flex: 1; min-width: 0; }
+
+.settings-badge {
+  font-size: var(--t-xs);
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-xs);
+  padding: 0.1rem 0.35rem;
+  width: fit-content;
+}
+
+.settings-action {
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
+  padding: 0.45rem 0.65rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+@media (hover: hover) { .settings-action:hover { border-color: var(--accent); color: var(--ink); } }
+.settings-action:disabled { opacity: 0.4; cursor: default; }
+.settings-action-danger { color: var(--bad); }
+.settings-gym-row { flex-wrap: wrap; }
+.settings-gym-name { flex: 1 1 12rem; min-width: 0; }
+.settings-set-count { flex: 0 0 5rem; width: 5rem; }
+.settings-exercise-toggle { min-height: 2.4rem; white-space: nowrap; }
+
+/* Divides one settings section into two labelled lists (active habits,
+   then archived). Quieter than .settings-section-heading on purpose -- it
+   is a subdivision of a section, not a section of its own. */
+.settings-subheading {
+  font-size: var(--t-xs);
+  color: var(--dim);
+  margin-top: 0.35rem;
+}
+
+.settings-empty {
+  font-size: var(--t-xs);
+  color: var(--dim);
+  padding: 0.15rem 0;
+}
+
+/* --- Gym --------------------------------------------------------------- */
+/* Gym is an entry sheet, not another dashboard. The only repeated surface is
+   an exercise because its three sets genuinely form a unit; Settings owns
+   changing that list and history stays quietly behind the current day. */
+.gym-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: var(--scrim);
+}
+.gym-panel {
+  width: min(74rem, 100%);
+  height: 88dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.gym-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.gym-date, .gym-set-title, .gym-field-label, .gym-last-done {
+  color: var(--dim);
+}
+.gym-title { font-size: var(--t-lg); line-height: 1.1; letter-spacing: -0.02em; }
+.gym-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1rem 1.25rem 1.5rem;
+}
+.gym-switch {
+  display: inline-flex;
+  margin-bottom: 0.9rem;
+  padding: 0.2rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.gym-switch-option {
+  min-height: 2.5rem;
+  padding: 0.35rem 1.1rem;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: var(--t-xs);
+}
+@media (hover: hover) { .gym-switch-option:hover { color: var(--ink); } }
+.gym-switch-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gym-switch-option-active { background: rgba(255, 255, 255, 0.12); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
+.gym-date { font-size: var(--t-xs); margin-bottom: 0.85rem; }
+.gym-list { display: grid; gap: 0.8rem; }
+.gym-exercise {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.125rem;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.gym-exercise-head { display: flex; align-items: center; gap: 0.45rem; min-height: 1.65rem; }
+.gym-exercise-name { font-size: var(--t-base); letter-spacing: -0.015em; }
+.gym-complete { color: var(--accent); font-size: var(--t-lg); font-weight: 700; line-height: 1; }
+.gym-sets { display: grid; gap: 0.7rem; }
+.gym-set-row { display: grid; grid-template-columns: repeat(var(--gym-set-columns), minmax(0, 1fr)); }
+.gym-set { display: grid; gap: 0.45rem; min-width: 0; padding: 0 0.7rem; }
+.gym-set + .gym-set { border-left: 1px solid var(--line); }
+.gym-set:first-child { padding-left: 0; }
+.gym-set:last-child { padding-right: 0; }
+.gym-set-title { font-size: var(--t-xs); }
+.gym-field { display: grid; grid-template-columns: 1fr; align-items: center; gap: 0.18rem; }
+.gym-field-label { font-size: var(--t-xs); }
+.gym-input {
+  min-width: 0;
+  width: 100%;
+  min-height: 2.75rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-base);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 0.48rem 0.45rem;
+}
+.gym-input::placeholder { color: var(--dim); opacity: 0.62; }
+.gym-input:focus { border-color: var(--accent); outline: none; }
+.gym-last-done { border-top: 1px solid var(--line); font-size: var(--t-xs); padding-top: 0.7rem; }
+.gym-empty, .gym-status { color: var(--dim); font-size: var(--t-sm); line-height: 1.45; }
+.gym-status { min-height: 1.2rem; margin-top: 0.7rem; }
+.gym-status-error { color: var(--bad); }
+
+@media (min-width: 800px) {
+  .gym-list { grid-template-columns: repeat(auto-fit, minmax(min(31rem, 100%), 1fr)); align-items: start; }
+}
+
+@media (max-width: 640px) {
+  .gym-overlay { padding: 0; }
+  .gym-panel { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .gym-head { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+  .gym-body { padding-inline: 0.8rem; padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .gym-exercise { padding: 0.85rem; }
+  .gym-set { padding-inline: 0.45rem; }
+  .gym-field { grid-template-columns: 1fr; gap: 0.18rem; }
+  .gym-input { padding: 0.45rem 0.35rem; }
+}
+
+/* --- Wishlist ---------------------------------------------------------- */
+/* Wishlist is a short list of possibilities, not a storefront. One quiet
+   input strip captures the thought; the purchased section is deliberately
+   secondary so an old buy does not compete with the next one. */
+.wishlist-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: var(--scrim);
+}
+.wishlist-panel {
+  width: min(48rem, 100%);
+  height: min(48rem, 88dvh);
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.wishlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.wishlist-title { font-size: var(--t-lg); line-height: 1.1; letter-spacing: -0.02em; }
+.wishlist-submit, .wishlist-cancel, .wishlist-filter {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: var(--t-xs);
+}
+.wishlist-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1rem 1.25rem 1.5rem;
+}
+.wishlist-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.wishlist-composer-more { grid-column: 1 / -1; display: grid; grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; }
+.wishlist-composer-edit { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; }
+.wishlist-input {
+  min-width: 0;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.6rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+.wishlist-input::placeholder { color: var(--dim); opacity: 1; }
+.wishlist-input:focus { border-color: var(--accent); outline: none; }
+.wishlist-submit, .wishlist-cancel, .wishlist-filter { min-height: 2.75rem; padding: 0.45rem 1.1rem; font-size: var(--t-md); }
+.wishlist-submit { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
+.wishlist-submit:focus-visible { background: var(--ink); border-color: var(--ink); }
+@media (hover: hover) { .wishlist-submit:hover { background: var(--ink); border-color: var(--ink); } }
+.wishlist-cancel, .wishlist-filter { background: transparent; color: var(--dim); }
+.wishlist-cancel:focus-visible, .wishlist-filter:focus-visible, .wishlist-filter[aria-expanded="true"] { color: var(--ink); border-color: var(--accent); }
+@media (hover: hover) { .wishlist-cancel:hover, .wishlist-filter:hover { color: var(--ink); border-color: var(--accent); } }
+.wishlist-remove { color: var(--bad); }
+.wishlist-status { min-height: 1.25rem; margin: 0.55rem 0 0.65rem; color: var(--dim); font-size: var(--t-sm); }
+.wishlist-status-error { color: var(--bad); }
+.wishlist-list { display: grid; padding: 0.25rem 1.125rem; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.wishlist-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 3.75rem;
+  padding: 0.6rem 0;
+}
+.wishlist-item + .wishlist-item { border-top: 1px solid var(--line); }
+.wishlist-item-edit { padding: 0.35rem 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.wishlist-item-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.wishlist-drag-handle {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--dim);
+  cursor: grab;
+  font-size: var(--t-base);
+  line-height: 1;
+}
+.wishlist-drag-handle:active { cursor: grabbing; }
+.wishlist-drag-handle:focus-visible { color: var(--accent); outline: none; }
+@media (hover: hover) { .wishlist-drag-handle:hover { color: var(--accent); outline: none; } }
+.wishlist-item-dragging { opacity: 0.35; }
+.wishlist-item-drop-target { border-color: var(--accent); }
+.wishlist-check { width: 1.5rem; height: 1.5rem; }
+.wishlist-item-info { min-width: 0; }
+.wishlist-item-name { font-weight: 400; overflow-wrap: anywhere; font-size: var(--t-base); line-height: 1.25; letter-spacing: -0.012em; }
+.wishlist-item-details { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0 0 0.35rem; }
+.wishlist-price { font-size: var(--t-base); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wishlist-link { font-size: var(--t-sm); padding: 0.2rem 0; }
+.wishlist-link { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.wishlist-link:focus-visible { color: var(--ink); text-decoration: underline; }
+@media (hover: hover) { .wishlist-link:hover { color: var(--ink); text-decoration: underline; } }
+.wishlist-tag {
+  padding: 0.11rem 0.32rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  color: var(--dim);
+  font-size: var(--t-xs);
+}
+.wishlist-item-bought { opacity: 0.58; }
+.wishlist-item-bought .wishlist-item-name { text-decoration: line-through; }
+.wishlist-bought { margin-top: 1.35rem; }
+.wishlist-bought-heading { color: var(--dim); font-size: var(--t-xs); margin-bottom: 0.1rem; }
+.wishlist-empty { padding: 1rem 0; color: var(--dim); font-size: var(--t-md); }
+.wishlist-calculator {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.7rem;
+  align-items: baseline;
+  margin: 0.25rem 0 1rem;
+}
+.wishlist-calculator-kicker { flex: 1 0 100%; color: var(--dim); font-size: var(--t-xs); }
+.wishlist-calculator-total { font-size: var(--t-xl); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -0.025em; }
+.wishlist-calculator-detail { flex: 1; min-width: 0; color: var(--dim); font-size: var(--t-sm); }
+.wishlist-calculator-inputs { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr 8rem; gap: 0.45rem; margin-top: 0.65rem; }
+.wishlist-calculator-error .wishlist-calculator-detail { color: var(--bad); }
+
+@media (max-width: 640px) {
+  .wishlist-overlay { padding: 0; }
+  .wishlist-panel { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .wishlist-head { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+  .wishlist-body { padding: 0.85rem 0.8rem max(1rem, env(safe-area-inset-bottom)); }
+  .wishlist-composer-more { grid-template-columns: 6.5rem minmax(0, 1fr); }
+  .wishlist-tags-input { grid-column: 1 / -1; }
+  .wishlist-calculator-inputs { grid-template-columns: 1fr 1fr; }
+  .wishlist-adjustment-input { grid-column: 1 / -1; }
+  .wishlist-item { gap: 0.55rem; }
+}
+
+/* --- Finances (2026-11-17): the Wishlist panel's shell and controls ------ */
+.finance-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: var(--scrim);
+}
+.finance-panel {
+  width: min(48rem, 100%);
+  height: min(52rem, 92dvh);
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.finance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.finance-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+.finance-head .finance-button, .finance-plus { min-width: 2.75rem; min-height: 2.75rem; font-size: var(--t-md); }
+.finance-head .finance-plus { font-size: var(--t-lg); line-height: 1; }
+.finance-add-menu { display: grid; gap: 0.35rem; padding: 0.7rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--field); }
+.finance-add-menu[hidden] { display: none; }
+.finance-add-choice {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.finance-add-choice:focus-visible { border-color: var(--accent); outline: none; }
+@media (hover: hover) { .finance-add-choice:hover { border-color: var(--accent); outline: none; } }
+.finance-add-choice:disabled { cursor: not-allowed; opacity: 0.55; border-color: var(--line); }
+.finance-bills-toggle {
+  width: 100%;
+  margin-top: 0.8rem;
+  padding: 0.6rem 0.35rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: var(--t-sm);
+  text-align: left;
+}
+.finance-bills-toggle[hidden], .finance-bills[hidden] { display: none; }
+.finance-bills-toggle::after { content: " +"; color: var(--accent); }
+.finance-bills-toggle[aria-expanded="true"]::after { content: " \2212"; }
+.finance-bills-toggle:focus-visible { color: var(--ink); outline: none; }
+@media (hover: hover) { .finance-bills-toggle:hover { color: var(--ink); outline: none; } }
+.finance-bills { margin-bottom: 0.4rem; }
+.finance-gain { min-height: 1em; margin-top: 0.2rem; color: var(--dim); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.finance-row-figure { display: grid; justify-items: end; gap: 0.15rem; }
+.finance-row-gain { color: var(--dim); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.finance-label, .finance-group-title, .finance-legend, .finance-axis, .finance-scale, .finance-tag {
+}
+.finance-title { font-size: var(--t-lg); line-height: 1.1; letter-spacing: -0.02em; }
+.finance-button, .finance-primary, .finance-range {
+  min-height: 2.35rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--field);
+  color: var(--dim);
+  cursor: pointer;
+  font-size: var(--t-xs);
+}
+.finance-button:focus-visible, .finance-range:focus-visible { border-color: var(--accent); color: var(--ink); }
+@media (hover: hover) { .finance-button:hover, .finance-range:hover { border-color: var(--accent); color: var(--ink); } }
+.finance-primary { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
+.finance-primary:focus-visible { background: var(--ink); border-color: var(--ink); }
+@media (hover: hover) { .finance-primary:hover { background: var(--ink); border-color: var(--ink); } }
+.finance-primary:disabled { opacity: 0.6; cursor: progress; }
+.finance-remove { margin-left: auto; }
+.finance-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.1rem 1.25rem 1.5rem;
+}
+.finance-label { display: block; color: var(--dim); font-size: var(--t-xs); }
+
+.finance-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  padding: 1.25rem;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+/* Net worth is the headline; the other two explain it. */
+.finance-figure:not(:first-child) .finance-figure-value { font-size: var(--t-lg); }
+.finance-figure-value {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: clamp(1.6rem, 5vw, 2.3rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.finance-summary-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: center; margin-top: 0.4rem; }
+.finance-price-status { color: var(--dim); font-size: var(--t-sm); }
+.finance-price-status:empty { margin-right: -0.8rem; }
+.finance-warning { color: var(--warn); }
+.finance-text-button {
+  min-height: 2.25rem;
+  padding: 0.3rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+}
+.finance-text-button:focus-visible { color: var(--ink); text-decoration: underline; }
+@media (hover: hover) { .finance-text-button:hover { color: var(--ink); text-decoration: underline; } }
+.finance-text-button:disabled { color: var(--dim); cursor: progress; text-decoration: none; }
+
+.finance-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.finance-legend { display: flex; gap: 0.9rem; color: var(--dim); font-size: var(--t-xs); }
+.finance-key { display: inline-flex; align-items: center; gap: 0.35rem; }
+.finance-key::before { content: ""; width: 0.9rem; height: 2px; background: currentColor; }
+.finance-key-net::before { background: var(--ink); }
+.finance-key-liquid::before { background: var(--accent); }
+.finance-ranges { display: flex; gap: 0.25rem; }
+.finance-range { min-height: 2rem; padding: 0.25rem 0.55rem; }
+.finance-range-active { border-color: var(--accent); color: var(--ink); }
+.finance-readout { min-height: 1.2rem; margin: 0.65rem 0 0.4rem; font-size: var(--t-sm); font-variant-numeric: tabular-nums; color: var(--dim); }
+.finance-up { color: var(--ok); }
+.finance-down { color: var(--bad); }
+.finance-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 11rem auto;
+  column-gap: 0.5rem;
+}
+.finance-chart > .finance-empty { grid-column: 1 / -1; grid-row: 1 / -1; align-self: center; }
+.finance-scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--dim); font-size: var(--t-xs); text-align: right; }
+.finance-svg { width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; overflow: visible; }
+.finance-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.finance-line-net { stroke: var(--ink); }
+.finance-line-liquid { stroke: var(--accent); }
+.finance-cursor { stroke: var(--dim); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.finance-axis { grid-column: 2; display: flex; justify-content: space-between; margin-top: 0.35rem; color: var(--dim); font-size: var(--t-xs); }
+
+.finance-holdings-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1.1rem 0 0.6rem; }
+.finance-section-title { font-size: var(--t-base); letter-spacing: -0.015em; }
+.finance-groups { display: grid; gap: 0.75rem; }
+.finance-balances, .finance-activity { min-width: 0; }
+.finance-group, .finance-history, .finance-txns:not(:empty) {
+  padding: 0.875rem 1.125rem;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.finance-history { margin-bottom: 0.75rem; }
+.finance-group .finance-row:last-child, .finance-txns .finance-row:last-child { border-bottom: 0; }
+.finance-list { display: grid; }
+.finance-list .finance-text-button { justify-self: start; margin-top: 0.5rem; }
+.finance-own { margin-top: 0.4rem; }
+.finance-own .finance-group-title { padding-bottom: 0.35rem; border-bottom: 1px solid var(--line); }
+.finance-due { display: grid; gap: 0.2rem; margin-block: 0.75rem; padding: 0.875rem 1.125rem; background: var(--glass); border: 1px solid var(--warn); border-radius: var(--r-lg); }
+.finance-due[hidden] { display: none; }
+.finance-due .finance-group-title { color: var(--warn); }
+.finance-due-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem 0.75rem; align-items: center; padding: 0.45rem 0; }
+.finance-due-row + .finance-due-row { border-top: 1px solid var(--line); }
+.finance-due-row .finance-form-error { grid-column: 1 / -1; }
+.finance-due-actions { display: flex; gap: 0.35rem; }
+.finance-wallet-taps { border-color: var(--accent); }
+.finance-wallet-taps .finance-group-title { color: var(--accent); }
+.finance-wallet-taps .finance-due-row { grid-template-columns: minmax(0, 1fr) auto; }
+.finance-wallet-taps .finance-due-row > select, .finance-tap-entry { grid-column: 1 / -1; }
+.finance-tap-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem; }
+.finance-group-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--line); }
+.finance-group-title { color: var(--dim); font-size: var(--t-xs); font-weight: 400; }
+[data-dnd-group] > .finance-row, [data-dnd-group] > .finance-group > .finance-group-head, .finance-wallet { cursor: grab; }
+.finance-row, .finance-group-head { -webkit-touch-callout: none; }
+@media (hover: none) { .finance-row, .finance-group-head { -webkit-user-select: none; user-select: none; } }
+.finance-group.dragging, .finance-wallet-entry.dragging { outline-offset: 0; }
+.finance-row.finance-wallet { grid-template-columns: minmax(0, 1fr) auto auto; }
+.finance-chevron { width: 0.45rem; height: 0.45rem; margin: 0 0.15rem 0.2rem 0; border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim); transform: rotate(45deg); transition: transform 160ms ease-out; }
+.finance-wallet[aria-expanded="true"] .finance-chevron { margin-bottom: -0.2rem; transform: rotate(-135deg); }
+.finance-wallet-coins { padding-left: 1rem; }
+.finance-wallet-coins[hidden] { display: none; }
+.finance-group-total { color: var(--dim); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.finance-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.7rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+@media (hover: hover) { .finance-row:hover .finance-row-name { color: var(--accent); } }
+.finance-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.finance-row-info { min-width: 0; display: grid; gap: 0.2rem; }
+.finance-row-name { font-size: var(--t-base); line-height: 1.25; letter-spacing: -0.012em; overflow-wrap: anywhere; }
+.finance-row-detail { color: var(--dim); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.finance-row-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.finance-row-value { font-size: var(--t-base); font-weight: 700; font-variant-numeric: tabular-nums; }
+.finance-tag { padding: 0.11rem 0.32rem; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--dim); font-size: var(--t-xs); }
+.finance-tag-warn { border-color: var(--warn); color: var(--warn); }
+.finance-tag-bad { border-color: var(--bad); color: var(--bad); }
+.finance-empty { padding: 1rem 0; color: var(--dim); font-size: var(--t-md); }
+
+.finance-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-bottom: 1.2rem;
+  padding: 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--glass);
+}
+.finance-form[hidden] { display: none; }
+.finance-kinds { display: flex; flex-wrap: wrap; gap: 0.35rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.finance-kinds legend { margin-bottom: 0.4rem; }
+.finance-kind { position: relative; }
+.finance-kind-radio { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.finance-kind span {
+  display: block;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-md);
+}
+.finance-kind-radio:checked + span { border-color: var(--accent); color: var(--ink); background: var(--panel); }
+.finance-kind-radio:focus-visible + span { outline: 1px solid var(--accent); outline-offset: 2px; }
+.finance-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.finance-field { display: grid; gap: 0.3rem; min-width: 0; }
+.finance-field[hidden] { display: none; }
+.finance-check { display: flex; align-items: center; gap: 0.5rem; align-self: end; min-height: 2.35rem; cursor: pointer; }
+.finance-check input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+.finance-check[hidden] { display: none; }
+.finance-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.6rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.finance-input::placeholder { color: var(--dim); opacity: 1; }
+.finance-input:focus { border-color: var(--accent); outline: none; }
+.finance-quantity { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem; }
+.finance-unit { width: auto; }
+.finance-unit[hidden] { display: none; }
+.finance-form-error { min-height: 1rem; color: var(--bad); font-size: var(--t-sm); }
+.finance-form-error:empty { display: none; }
+.finance-form-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+@media (max-width: 640px) {
+  .finance-overlay { padding: 0; }
+  .finance-panel { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .finance-head { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+  .finance-body { padding: 0.9rem 0.8rem max(1rem, env(safe-area-inset-bottom)); }
+  .finance-fields { grid-template-columns: 1fr; }
+  .finance-summary { grid-template-columns: 1fr 1fr; }
+  .finance-summary > .finance-figure:first-child { grid-column: 1 / -1; }
+  .finance-due-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .finance-due-actions { grid-column: 1 / -1; }
+  .finance-chart { grid-template-rows: 9rem auto; }
+}
+
+/* --- Phase 3: the event form ------------------------------------------- */
+.event-form { display: flex; flex-direction: column; gap: 0.6rem; }
+.event-field { display: flex; flex-direction: column; gap: 0.25rem; }
+.event-field[hidden] { display: none; }
+.event-label {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+.event-input, .event-select {
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--t-md);
+  padding: 0.45rem 0.5rem;
+  border-radius: var(--r-xs);
+  width: 100%;
+}
+.event-input:focus-visible, .event-select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.event-times { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+/* Phase 4: the event form builds the SAME repeat cluster the task form does
+   (client/ui/repeat-controls.js), so it needs the same four classes. Only the
+   names differ -- the two forms keep their own visual language, and neither
+   inherits the other's field widths. */
+.event-repeat-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+.event-repeat-detail[hidden] { display: none; }
+.event-field-wide { grid-column: 1 / -1; }
+.event-weekdays { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.event-weekday-option {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+}
+.event-weekday-option input { accent-color: var(--accent); }
+/* Explicit, because of the trap Tasks 14 and 15 both hit in Phase 1: an
+   author rule that sets `display` beats the UA stylesheet's
+   `[hidden] { display: none }` at equal specificity, and the element stays
+   visible with no error anywhere. Anything here that can be hidden says so. */
+.event-input[hidden], .event-select[hidden] { display: none; }
+.event-toggle-row {
+  display: flex; align-items: center; gap: 0.5rem;
+  font-size: var(--t-sm); color: var(--ink); cursor: pointer;
+}
+.event-error { font-size: var(--t-xs); color: var(--bad); }
+.event-error[hidden] { display: none; }
+.event-actions { display: flex; gap: 0.5rem; margin-top: 0.2rem; }
+.event-submit, .event-cancel { font-size: var(--t-xs);
+  padding: 0.45rem 0.9rem; border-radius: var(--r-xs); cursor: pointer;
+}
+.event-submit { background: var(--ink); color: var(--bg); border: none; font-weight: 600; }
+.event-cancel { background: transparent; color: var(--dim); border: 1px solid var(--line); }
+.event-submit:disabled { opacity: 0.5; cursor: default; }
+
+/* --- Phase 3: the Calendar dock app ------------------------------------ */
+
+/* --- the To-do card ------------------------------------------------------ */
+.todo-count { float: right; color: var(--dim); font-weight: 500; }
+.todo-add { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+.todo-add .tasks-add-input { flex: 1; min-width: 0; min-height: 2.875rem; padding: 0 0.875rem; }
+.todo-add .tasks-add-submit { flex: none; width: auto; padding: 0 1.125rem; }
+.todo-rows { list-style: none; padding: 0; margin: 0; }
+.todo-row { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; border-top: 1px solid var(--line); -webkit-touch-callout: none; }
+.todo-rows > .todo-row:first-child { border-top: 0; }
+.todo-title {
+  flex: 1; min-width: 0; text-align: left;
+  background: none; border: 0; padding: 0.625rem 0; margin: 0;
+  color: var(--ink); font: inherit; font-size: var(--t-base); line-height: 1.35;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.todo-row:has(.todo-notes) { align-items: flex-start; }
+.todo-row:has(.todo-notes) > :not(.todo-title) { margin-top: 0.6875rem; }
+.todo-notes {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4;
+  overflow: hidden; margin-top: 0.125rem;
+  font-size: var(--t-sm); line-height: 1.4; color: var(--dim); white-space: pre-wrap;
+}
+.todo-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.todo-when { flex: none; font-size: var(--t-sm); color: var(--dim); }
+.todo-repeat {
+  flex: none;
+  font-size: var(--t-xs); color: #c5b8f5;
+  background: rgba(167, 139, 250, 0.14);
+  border-radius: 1rem; padding: 0.1875rem 0.5625rem;
+}
+.todo-small {
+  flex: none;
+  font-size: var(--t-sm);
+  background: rgba(255, 255, 255, 0.08); color: var(--ink);
+  border: 0; border-radius: 1.25rem;
+  padding: 0 0.875rem; min-height: 2.25rem; cursor: pointer;
+}
+.todo-more {
+  background: none; border: 0; padding: 0; min-height: 2.75rem;
+  color: var(--dim); font-size: var(--t-md); cursor: pointer;
+}
+@media (hover: hover) { .todo-more:hover { color: var(--ink); } }
+.todo-small:focus-visible, .todo-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.todo-small:disabled { opacity: 0.5; cursor: default; }
+.todo-delete { color: var(--bad); }
+.todo-foot { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 0.25rem; border-top: 1px solid var(--line); padding-top: 0.5rem; margin-bottom: -0.5rem; }
+.todo-empty { font-size: var(--t-md); color: var(--dim); padding: 1rem 0; margin: 0; }
+
+/* Add or edit a recurring task: a sheet over the whole dashboard. */
+.todo-sheet {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center;
+  padding: 1rem;
+  background: var(--scrim);
+}
+.todo-sheet-panel {
+  width: min(30rem, 100%);
+  max-height: 90dvh;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-lg);
+  box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.6);
+}
+.todo-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.125rem 0.75rem; }
+.todo-sheet-title { font-weight: 600; font-size: var(--t-base); margin: 0; }
+.todo-sheet-actions { display: flex; gap: 0.5rem; }
+.todo-sheet-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 0.375rem 1.125rem max(1.125rem, env(safe-area-inset-bottom)); }
+@media (max-width: 860px) {
+  .todo-sheet { padding: 3rem 0 0; align-content: end; }
+  .todo-sheet-panel { width: 100%; border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+}
+
+/* --- Phase 3: the phone -------------------------------------------------
+   Seven columns at roughly 50px. Day number and up to three bars, no text --
+   a chip with a truncated label in a 50px cell is noise. */
+/* Below 480px a centred window with margins wastes the only screen space
+   there is, so both apps go full-bleed. Above it they stay windows -- a phone
+   in landscape and a small laptop are both better served by the window.
+
+   Placed HERE, after both panels' base rules, deliberately. It lived above
+   .calendar-overlay's definition at first and silently did nothing: same
+   specificity, and the later rule wins. The phone screenshot is what caught
+   it -- the panel was still a floating window with margins at 390px. */
+@media (max-width: 480px) {
+  .settings-overlay { padding: 0; }
+  .settings-panel {
+    width: 100%; max-width: none;
+    height: 100dvh; max-height: 100dvh;
+    border-radius: 0; border: none;
+  }
+
+  /* The task panel goes full-bleed for the same reason, but keeps a TOP
+     margin and its rounded top corners -- unlike the two apps above it, this
+     is one record opened over a list, and leaving the list visible behind it
+     is what makes the backdrop legible as "tap here to go back". */
+  .task-detail-overlay { padding: 3.5rem 0 0; align-content: end; }
+  .task-detail-panel {
+    width: 100%; max-width: none;
+    max-height: calc(100dvh - 3.5rem);
+    border-radius: var(--r-md) var(--r-md) 0 0;
+    border-bottom: none;
+  }
+  /* 44px, the smallest thing a thumb should be asked to hit. */
+  .task-detail-close { width: 2.75rem; height: 2.75rem; }
+}
+
+/* --- Phase 3: the subscribed-calendar settings section ----------------- */
+.settings-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.settings-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; }
+.settings-action[hidden] { display: none; }
+.settings-action-armed { color: var(--bad); border-color: var(--bad); }
+.settings-problems { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+.settings-problem-head { font-size: var(--t-xs); color: var(--warn);
+  margin-bottom: 0.25rem;
+}
+.settings-problem { font-size: var(--t-xs); color: var(--dim);
+  padding-left: 0.8rem;
+}
+
+/* --- Phase 4: the Today timeline ---------------------------------------- */
+
+/* --- Phase 4: the reminder picker --------------------------------------- */
+
+/* Toggle chips, not checkboxes. Ten checkboxes is a wall of boxes in a form
+   that is already six fields tall; ten chips is one line that wraps. */
+.event-chips, .tasks-add-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.event-chip, .tasks-add-chip {
+  font-size: var(--t-xs);
+  background: var(--field);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+@media (hover: hover) { .event-chip:hover, .tasks-add-chip:hover { color: var(--ink); border-color: var(--dim); } }
+.event-chip-on, .tasks-add-chip-on {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.event-chip:focus-visible, .tasks-add-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A reminder's own due moment. Drawn as an ON chip because that is exactly
+   what it is, and as a <span> rather than a <button> because it is not a
+   choice -- see reminderLockedFor. NOT dimmed: this is the alert that always
+   happens, and greying it out would read as "off" or "unavailable", which is
+   the opposite of the truth. Only the cursor and the hover give it away. */
+.event-chip-fixed, .tasks-add-chip-fixed { cursor: default; }
+@media (hover: hover) {
+  .event-chip-fixed:hover, .tasks-add-chip-fixed:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+/* A FUTURE turn of a repeating reminder -- expand.js marks the occurrences a
+   record has not reached yet, and every calendar surface tags them with this.
+   Quieter than the one that is actually due, and carrying no checkbox, so the
+   month reads as "this is when it comes round again" rather than as a pile of
+   outstanding work. Opacity rather than a different colour: the kind colours
+   already mean something, and a second meaning on the same channel would make
+   both harder to read. */
+.is-projected { opacity: 0.5; }
+
+/* What the picker says when its menu is empty -- an untimed reminder, which
+   fires on the day and has nothing to choose. A control that disappears
+   without saying what replaced it reads as a bug. */
+.picker-note {
+  font-size: var(--t-xs);
+  color: var(--dim);
+  margin-top: 0.1rem;
+}
+.picker-note[hidden] { display: none; }
+
+/* --- Notes, finally rendered ------------------------------------------- */
+
+/* --- Freezing a habit --------------------------------------------------- */
+
+/* Two controls and no third. There is deliberately no way here to express a
+   freeze without an end date -- the model refuses one, and a form that can
+   express a shape the model rejects is a form that hands out errors for
+   nothing. */
+.settings-row-until {
+  width: auto;
+  min-width: 8.5rem;
+  flex: none;
+}
+
+.settings-row-error {
+  flex-basis: 100%;
+  font-size: var(--t-xs);
+  color: var(--bad);
+  margin-top: 0.3rem;
+}
+.settings-row-error[hidden] { display: none; }
+
+@media (max-width: 520px) {
+  /* Stacked, because four controls in a row on a phone is four controls too
+     narrow to hit. Needs the row itself to wrap -- without this, the 100%
+     widths below just overflowed the row instead of dropping to their own
+     line, since .settings-row's flex-wrap was scoped to the desktop-only
+     query further down (a Temp Mail leftover, see the comment there). */
+  .settings-row { flex-wrap: wrap; align-items: flex-start; }
+  .settings-row-reason, .settings-row-until { flex-basis: 100%; width: 100%; }
+}
+
+/* The live plain-English summary under the repeat controls. Accent, not red:
+   it is telling you what the rule means, not that something is wrong.
+
+   This is the fix for nth-weekday repeats being reported as missing while they
+   worked -- "Monthly, on a weekday" plus "The 2nd Monday of every month" is
+   findable in a way that "Monthly (nth weekday)" never was. */
+.tasks-add-summary, .event-summary {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs);
+  color: var(--accent);
+  margin-top: 0.2rem;
+}
+.tasks-add-summary[hidden], .event-summary[hidden] { display: none; }
+
+/* Form controls must be allowed to SHRINK.
+   A <select> takes its min-content width from its widest option ("From
+   due/scheduled date"), and an <input type=date|time> has a chunky intrinsic
+   minimum in Chrome. Inside a grid track those minimums win over the track's
+   own sizing and push the whole page sideways -- which is exactly what
+   happened when the repeat cluster arrived on a 390px screen. min-width: 0 is
+   what lets the track do its job. */
+.tasks-add-field, .event-field { min-width: 0; }
+/* .tasks-add-textarea belongs here too and was missing: a <textarea> carries
+   cols=20, which is an intrinsic minimum of about 170px in this font, and on
+   a 390px screen inside a two-column repeat cluster that is enough to push
+   the page sideways on its own. */
+.tasks-add-input, .tasks-add-select, .tasks-add-textarea,
+.event-input, .event-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* --- Phase 4, second pass: the calendar as a real app ------------------- */
+
+/* --- Phase 5: reminders -------------------------------------------------- */
+
+/* These four rules are Settings', not Temp Mail's -- they rode along inside
+   the Temp Mail desktop block when it was written and are kept here, on
+   their own, rather than being deleted with it. */
+@media (min-width: 641px) {
+  .settings-body { padding: 1rem; }
+  .settings-row { align-items: flex-start; flex-wrap: wrap; }
+  .settings-row-info { flex: 1 1 12rem; }
+  .settings-action, .settings-row-until { max-width: 100%; }
+}
+
+/* --- Phase 5: Temp Mail --------------------------------------------------
+
+   TYPE. Three jobs, and the mess this replaced came from giving all three to
+   one setting. Names and subjects are prose and stay in the app's sans;
+   everything a machine produced -- an address, a countdown, a timestamp, a
+   count -- is set in the mono face, which is the chassis rule the first cut
+   of this screen quietly broke; and every button label is a small mono cap,
+   the treatment the Close button already used alone. Nothing here loads a
+   new font file: --mono is the system monospace and costs nothing.
+
+   The unread weight used to sit on the whole row, so three unread messages
+   turned into three fully-bold rows and the list read as a wall. It now sits
+   on the subject only, with an accent dot in the gutter doing the marking.
+
+   The old left-hand rail of tear-off tabs (.tm-address-tab*, .tm-address-pane,
+   .tm-address-add*) was replaced by the address landing during the build and
+   its ~90 lines of CSS -- including a 27-point clip-path polygon -- are gone
+   rather than left to rot behind rules that no longer match anything. */
+
+.tm-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  z-index: 40;
+}
+
+.tm-panel {
+  position: relative;
+  width: min(64rem, 94vw);
+  height: min(46rem, 88dvh);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.tm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.tm-title {
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+/* Screens and controls here are switched with el.hidden, and any class that
+   sets `display` outranks the browser stylesheet rule that hides them.
+   .tm-inbox-view and .tm-message (grid) left an empty message view covering
+   the address list after Back, and .tm-btn (inline-flex) kept showing the
+   plain-text toggle on messages that have no HTML half to toggle away from.
+   This outranks all of them, so hidden means hidden. */
+.tm-overlay [hidden] { display: none; }
+
+.tm-body {
+  position: relative;
+  min-height: 0;
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+/* --- Shared: buttons, notes, headings ---------------------------------- */
+
+.tm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-md);
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .tm-btn:hover { border-color: var(--accent); color: var(--ink); } }
+.tm-btn:active { background: var(--line); }
+.tm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tm-btn[disabled] { opacity: 0.55; cursor: default; }
+
+.tm-btn-quiet { background: var(--bg); }
+.tm-btn-back { background: var(--bg); }
+
+.tm-btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .tm-btn-primary:hover {
+    color: var(--bg);
+    background: color-mix(in srgb, var(--accent) 88%, white);
+    border-color: color-mix(in srgb, var(--accent) 88%, white);
+  }
+}
+
+@media (hover: hover) { .tm-btn-danger:hover { border-color: var(--bad); color: var(--bad); } }
+.tm-btn-armed {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--bg);
+}
+@media (hover: hover) { .tm-btn-armed:hover { background: var(--bad); border-color: var(--bad); color: var(--bg); } }
+
+.tm-h2 {
+  font-weight: 700;
+  font-size: var(--t-base);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0;
+}
+.tm-sub { margin: 0.3rem 0 0; color: var(--dim); font-size: var(--t-md); }
+.tm-note { margin: 0; padding: 1.1rem 0.25rem; color: var(--dim); font-size: var(--t-md); }
+.tm-note-bad { color: var(--bad); }
+.tm-note-bad:empty { display: none; }
+.tm-urgent { color: var(--warn); }
+
+/* --- Address landing ---------------------------------------------------- */
+
+.tm-landing {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0 1rem;
+}
+
+.tm-landing-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.tm-list { display: grid; gap: 0.5rem; }
+
+.tm-addr {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 1rem;
+  width: 100%;
+  padding: 0.85rem 1rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+@media (hover: hover) { .tm-addr:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); } }
+.tm-addr:active { background: var(--line); }
+.tm-addr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* An inset shadow, not a border-left: a border would shift every other
+   address's text sideways the moment one of them got mail. */
+.tm-addr-unread { box-shadow: inset 3px 0 0 var(--accent); }
+
+.tm-addr-name {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  font-weight: 500;
+  font-size: var(--t-base);
+  letter-spacing: -0.005em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-addr-email {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  font-size: var(--t-sm);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-addr-meta {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  justify-items: end;
+  gap: 0.2rem;
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.tm-addr-unread-count { color: var(--accent); font-weight: 700; }
+.tm-addr-expiry { color: var(--dim); }
+
+/* The burn bar. An address here exists to be thrown away, and how much life
+   it has left is the one thing about it worth seeing without reading: the
+   fill drains left to right across the card's whole width as the countdown
+   runs down. Addresses set to burn manually get a flat dim rule instead --
+   no end date means no proportion to draw. */
+.tm-burn {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+.tm-burn-fill {
+  display: block;
+  height: 100%;
+  /* Faint on purpose. A full bar means nothing is wrong, so at full width
+     it should read as a hairline and no more; what draws the eye near the
+     end is the colour turning amber, not the length. */
+  background: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.tm-burn-fill-urgent { background: var(--warn); }
+
+/* --- One address's inbox ------------------------------------------------ */
+
+.tm-inbox-view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.tm-inbox-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem clamp(1rem, 2vw, 1.75rem);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+/* The same burn bar as the address cards, along the bottom edge of this
+   header -- the address's remaining life stays in view while its mail is
+   being read. --tm-burn-left is set per address in tempmail-menu.js. */
+.tm-inbox-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: var(--tm-burn-left, 0%);
+  background: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+
+.tm-inbox-title { display: grid; gap: 0.15rem; min-width: 0; }
+.tm-inbox-meta { display: flex; align-items: baseline; gap: 0.55rem; min-width: 0; }
+.tm-inbox-name {
+  font-weight: 500;
+  font-size: var(--t-base);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-inbox-email,
+.tm-inbox-expiry {
+  font-size: var(--t-xs);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-inbox-actions { display: flex; gap: 0.4rem; }
+
+.tm-inbox-pane {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(0.5rem, 1.5vw, 1rem);
+}
+.tm-inbox-pane .tm-list { display: block; }
+
+.tm-row {
+  display: grid;
+  grid-template-columns: 0.9rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  width: 100%;
+  padding: 0.8rem 0.75rem;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.tm-row:last-child { border-bottom: none; }
+@media (hover: hover) { .tm-row:hover { background: var(--panel); } }
+.tm-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.tm-row-dot {
+  grid-column: 1;
+  grid-row: 1;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: transparent;
+  align-self: center;
+}
+.tm-row-unread .tm-row-dot { background: var(--accent); }
+
+.tm-row-from {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  font-size: var(--t-md);
+  font-weight: 500;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-row-unread .tm-row-from { color: var(--ink); }
+
+.tm-row-time {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: var(--t-xs);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* Subject and snippet share one clipped line, the way a mail client reads:
+   the subject takes what it needs, the snippet gets the remainder and is
+   cut off wherever the row ends. */
+.tm-row-line {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tm-row-subject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-md);
+  color: var(--dim);
+}
+.tm-row-unread .tm-row-subject { color: var(--ink); font-weight: 600; }
+.tm-row-snippet {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-sm);
+  color: color-mix(in srgb, var(--dim) 72%, var(--bg));
+}
+
+/* --- One open message --------------------------------------------------- */
+
+/* One open message. It used to cover the whole Temp Mail panel -- the inbox
+   stayed mounted underneath so Back was instant and its refresh happened out
+   of sight -- and in Mail it does exactly the same job in the thread pane,
+   which is a grid cell rather than the panel, so it is placed, not absolute. */
+.tm-message {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+  min-height: 0;
+}
+
+.tm-message-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(1rem, 2vw, 1.75rem);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.tm-message-head-actions { display: flex; gap: 0.4rem; }
+
+.tm-message-sheet {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1rem, 2vw, 1.75rem);
+}
+
+.tm-message-meta { margin-bottom: 1.1rem; }
+.tm-message-subject {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--t-lg);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.tm-message-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.45rem 0 0;
+  font-size: var(--t-md);
+  color: var(--ink);
+}
+.tm-message-from-addr {
+  font-size: var(--t-sm);
+  color: var(--dim);
+}
+
+.tm-message-iframe {
+  display: block;
+  width: 100%;
+  min-height: 22rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: white;
+}
+.tm-message-load-images { margin-top: 0.6rem; }
+.tm-message-plain {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--t-sm);
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.tm-message-attachments:not(:empty) {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+.tm-message-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.3rem 0 0;
+  font-size: var(--t-md);
+}
+.tm-message-attachment-detail {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+
+/* --- New address / address settings dialog ------------------------------ */
+
+.tm-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: var(--scrim);
+}
+
+.tm-dialog {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  width: min(30rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem min(1.5rem, 5vw);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.tm-dialog-address {
+  margin: 0.6rem 0 0;
+  font-size: var(--t-sm);
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.tm-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; margin-top: 1.1rem; }
+.tm-field[hidden] { display: none; }
+.tm-field-label {
+  font-size: var(--t-xs);
+  color: var(--dim);
+}
+.tm-field-hint { font-size: var(--t-sm); line-height: 1.4; color: var(--dim); }
+
+.tm-input,
+.tm-input-joined {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem 0.75rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font: inherit;
+}
+.tm-input:focus,
+.tm-input-joined:focus-within {
+  outline: none;
+  border-color: var(--accent);
+}
+textarea.tm-input { resize: vertical; line-height: 1.5; }
+
+/* The local part and the domain are one address, so they are drawn as one
+   control: a bare input inside the bordered shell, which carries the focus
+   ring for both halves. */
+.tm-input-joined { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem; }
+.tm-input-joined input {
+  flex: 1 1 7ch;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.tm-input-joined input:focus { outline: none; }
+.tm-input-suffix {
+  flex: none;
+  font-size: var(--t-md);
+  color: var(--accent);
+  max-width: 100%;
+}
+
+.tm-dialog-error {
+  min-height: 1.2rem;
+  margin: 0.9rem 0 0;
+  font-size: var(--t-md);
+  color: var(--bad);
+}
+.tm-dialog-actions {
+  flex-wrap: wrap;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+/* --- Mobile: one column, roomier taps, matching Notes' breakpoint ------- */
+@media (max-width: 640px) {
+  .tm-overlay { padding: 0.4rem; }
+  .tm-panel {
+    width: 100%;
+    height: 96dvh;
+  }
+  .tm-head { padding: 0.9rem 1rem; }
+  .tm-title { font-size: var(--t-lg); }
+  .tm-landing-head { flex-direction: column; align-items: stretch; }
+  .tm-landing-head .tm-btn { justify-content: center; }
+  .tm-inbox-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.6rem;
+    padding: 0.85rem 1rem;
+  }
+  .tm-inbox-actions { grid-column: 2; grid-row: 1; justify-self: end; }
+  .tm-inbox-title { grid-column: 1 / -1; grid-row: 2; }
+  .tm-row { padding: 0.85rem 0.5rem; }
+  /* Both were being cut to a few words each fighting over one narrow
+     line. The subject is the half worth reading, so it gets all of it. */
+  .tm-row-snippet { display: none; }
+  .tm-message-head, .tm-message-sheet { padding: 0.85rem 1rem; }
+  .tm-message-subject { font-size: var(--t-base); }
+  .tm-dialog-backdrop { padding: 0; place-items: end stretch; }
+  .tm-dialog {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--r-md) var(--r-md) 0 0;
+  }
+}
+
+/* --- Phase 5b: Mail -----------------------------------------------------
+
+   Mail shares Temp Mail's panel, controls, rows and message treatment. The
+   one structural difference is its persistent folder rail: it pairs with
+   whichever main pane is open, rather than being a screen of its own. */
+
+.ml-root { min-height: 0; }
+
+.ml-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  background: var(--scrim);
+}
+
+.ml-panel {
+  width: min(100rem, calc(100vw - 1.5rem));
+  height: calc(100dvh - 1.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.ml-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.ml-title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.ml-head .ml-btn-primary { margin-left: auto; }
+
+/* Class display values otherwise override the browser's built-in hidden
+   rule, leaving a supposedly closed pane on top of the open one. */
+.ml-overlay [hidden] { display: none; }
+
+.ml-body {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  min-height: 0;
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+.ml-panel-thread-open .ml-list-pane,
+.ml-panel-compose-open .ml-list-pane { display: none; }
+
+/* --- Shared controls ---------------------------------------------------- */
+
+.ml-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+@media (hover: hover) { .ml-btn:hover { border-color: var(--accent); color: var(--ink); } }
+.ml-btn:active { background: var(--line); }
+.ml-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ml-btn[disabled] { opacity: 0.55; cursor: default; }
+
+.ml-btn-quiet,
+.ml-btn-back { background: var(--bg); }
+
+.ml-btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  font-weight: 500;
+}
+@media (hover: hover) { .ml-btn-primary:hover { background: var(--ink); border-color: var(--ink); color: var(--bg); } }
+
+@media (hover: hover) { .ml-btn-danger:hover { border-color: var(--bad); color: var(--bad); } }
+.ml-btn-armed {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--bg);
+}
+@media (hover: hover) {
+  .ml-btn-armed:hover {
+    background: var(--bad);
+    border-color: var(--bad);
+    color: var(--bg);
+  }
+}
+
+.ml-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.ml-input:focus { outline: none; border-color: var(--accent); }
+
+.ml-note {
+  margin: 0;
+  padding: 1.1rem 0.25rem;
+  color: var(--dim);
+  font-size: var(--t-md);
+}
+.ml-note-bad { color: var(--bad); }
+.ml-note-bad:empty { display: none; }
+
+/* --- Folder sidebar ----------------------------------------------------- */
+
+.ml-sidebar {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(5rem, 1fr) auto;
+  overflow-y: auto;
+  min-height: 0;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+.ml-account-list { max-height: 23dvh; overflow-y: auto; display: grid; gap: 0.15rem; min-width: 0; }
+.ml-account-list:empty { display: none; }
+.ml-sidebar:has(.ml-account-list:empty) { grid-template-rows: auto auto minmax(5rem, 1fr) auto; }
+.ml-sidebar-label { margin: 0.3rem 0.6rem 0.15rem; color: var(--dim); font: 500 var(--t-sm) var(--sans); }
+.ml-folder-row.ml-account-row { grid-template-columns: minmax(0, 1fr); gap: 0.05rem; }
+.ml-account-provider { color: var(--ink); font-size: var(--t-sm); }
+.ml-account-email { overflow: hidden; color: var(--dim); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
+.ml-account-row { min-width: 0; }
+.ml-account-row.ml-folder-row-active .ml-account-email { color: var(--ink); }
+.ml-connected-list { display: flex; flex-direction: column; min-height: 0; }
+.ml-connected-tabs { display: flex; gap: 0.35rem; padding: 0.45rem 1rem; border-bottom: 1px solid var(--line); }
+.ml-connected-tabs .ml-btn[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+.ml-connected-heading { margin: 0; padding: 1rem 1.1rem; font-size: var(--t-base); font-weight: 600; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ml-connected-list > .ml-note { padding: 0.65rem 1.1rem; }
+.ml-connected-list > .ml-note:empty { display: none; }
+.ml-connected-retry { align-self: flex-start; margin: 0 1.1rem 0.65rem; }
+.ml-connected-rows { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.ml-connected-row {
+  display: grid; grid-template-columns: 1.25rem 2.5rem minmax(0, 1fr); align-items: center; gap: 0.8rem;
+  width: 100%; min-height: 4.6rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line);
+  background: transparent; color: var(--ink); text-align: left; font: inherit;
+}
+@media (hover: hover) { .ml-connected-row:hover { background: var(--panel); } }
+.ml-connected-row-selected { background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
+.ml-connected-check { margin: 0; }
+/* Check mark for a selected mail avatar (the initial is cleared in JS). */
+.ml-connected-row-selected .ml-connected-avatar::before,
+.ml-thread-avatar-selected::before { content: ""; width: 0.4rem; height: 0.75rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-0.1rem) rotate(45deg); }
+.ml-connected-avatar { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 50%; color: #f4f8f5; font: 600 var(--t-base) var(--sans); cursor: pointer; }
+.ml-connected-avatar-tone-0 { background: #55756f; }
+.ml-connected-avatar-tone-1 { background: #697358; }
+.ml-connected-avatar-tone-2 { background: #6b6680; }
+.ml-connected-avatar-tone-3 { background: #7b655d; }
+.ml-connected-avatar-tone-4 { background: #596d7a; }
+.ml-connected-avatar[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+@media (hover: hover) { .ml-connected-avatar:hover { background: var(--ink); color: var(--bg); } }
+.ml-connected-avatar:focus-visible, .ml-connected-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ml-connected-copy { display: grid; gap: 0.05rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.ml-connected-top { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.ml-connected-sender, .ml-connected-subject, .ml-connected-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-connected-sender { min-width: 0; flex: 1; font-weight: 500; }
+.ml-connected-time { flex: none; color: var(--dim); font-size: var(--t-xs); }
+.ml-connected-subject { color: var(--ink); font-size: var(--t-md); }
+.ml-connected-detail { color: var(--dim); font-size: var(--t-sm); }
+.ml-connected-detail:empty { display: none; }
+.ml-connected-row-unread .ml-connected-sender, .ml-connected-row-unread .ml-connected-subject { font-weight: 700; }
+.ml-connected-more { margin: 0.75rem auto; }
+.ml-connected-toolbar { min-height: 3.1rem; }
+.ml-connected-toolbar .ml-list-bulk-actions[hidden] { display: none; }
+
+.ml-search-form { display: grid; }
+
+.ml-folder-list {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ml-folder-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+.ml-folder-add .ml-btn { min-width: 2.25rem; padding-inline: 0.5rem; }
+
+.ml-folder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  background: none;
+  border: 1px solid var(--panel);
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-md);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) { .ml-folder-row:hover { background: var(--bg); color: var(--ink); } }
+.ml-folder-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ml-folder-row-active {
+  background: var(--field);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ml-folder-badge {
+  min-width: 1.25rem;
+  padding: 0.05rem 0.3rem;
+  background: var(--ink);
+  border-radius: var(--r-md);
+  color: var(--bg);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* --- Temporary addresses in the sidebar --------------------------------- */
+
+/* An address is not a folder, so it does not get a folder row's shape: two
+   lines of identity, the unread badge and the countdown beside them, and the
+   burn bar underneath -- everything needed to pick the right one without
+   opening it. */
+.ml-address-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.05rem 0.5rem;
+}
+.ml-address-name {
+  grid-column: 1;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-address-email {
+  grid-column: 1;
+  color: var(--dim);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-address-meta {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.ml-address-expiry { color: var(--dim); font-size: var(--t-xs); white-space: nowrap; }
+.ml-address-expiry-urgent { color: var(--warn); }
+.ml-address-row .ml-burn { grid-column: 1 / -1; margin-top: 0.35rem; }
+.ml-address-new { color: var(--dim); }
+.ml-address-new svg { vertical-align: -0.15em; margin-right: 0.3rem; }
+.ml-sidebar-note {
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  color: var(--dim);
+  font-size: var(--t-sm);
+}
+
+/* The burn bar: how much of an address's life is left. Faint at full width,
+   because a full bar means nothing is wrong -- what draws the eye near the
+   end is the colour turning amber, not the length. */
+.ml-burn {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ml-burn-fill {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.ml-burn-fill-urgent { background: var(--warn); }
+
+/* --- One temporary address, open in Mail's list pane -------------------- */
+
+.ml-temp {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.ml-temp-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem clamp(0.75rem, 1.5vw, 1.25rem);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+/* The countdown stays in view while the mail is being read, the same bar the
+   sidebar row carries, along the bottom edge of this header. */
+.ml-temp-head .ml-burn {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  border-radius: 0;
+}
+.ml-temp-title { display: grid; gap: 0.1rem; min-width: 0; }
+.ml-temp-name {
+  font-size: var(--t-md);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-temp-meta {
+  color: var(--dim);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-temp-actions { display: flex; gap: 0.35rem; }
+.ml-temp > .ml-temp-list { height: 100%; }
+.ml-btn-armed { color: var(--bad); border-color: var(--bad); }
+
+/* --- Thread list -------------------------------------------------------- */
+
+.ml-list-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ml-list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.ml-list-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ml-list-bulk-count {
+  color: var(--dim);
+  font-size: var(--t-sm);
+  margin-right: 0.25rem;
+}
+
+.ml-thread-list {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ml-thread-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+@media (hover: hover) { .ml-thread-row:hover { background: var(--panel); } }
+
+.ml-thread-check {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ml-thread-open {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ml-thread-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.ml-thread-sender {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.ml-thread-row-unread .ml-thread-sender { font-weight: 700; }
+.ml-thread-row-unread .ml-thread-sender::before {
+  content: "";
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ml-thread-subject {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--t-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-thread-time,
+.ml-thread-hover-actions {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* Search results have no checkbox column -- two grid columns, not three. */
+.ml-thread-row-nocheck { grid-template-columns: minmax(0, 1fr) auto; }
+.ml-thread-row-nocheck .ml-thread-time { grid-column: 2; }
+
+.ml-thread-time {
+  color: var(--dim);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.ml-thread-hover-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--panel);
+}
+.ml-thread-row:focus-within .ml-thread-hover-actions { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .ml-thread-row:hover .ml-thread-hover-actions { opacity: 1; pointer-events: auto; } }
+.ml-thread-row:focus-within .ml-thread-time { opacity: 0; }
+@media (hover: hover) { .ml-thread-row:hover .ml-thread-time { opacity: 0; } }
+
+.ml-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--dim);
+  font-size: var(--t-md);
+  line-height: 1;
+  cursor: pointer;
+}
+@media (hover: hover) { .ml-icon-btn:hover { background: var(--bg); color: var(--ink); } }
+@media (hover: hover) { .ml-icon-btn-danger:hover { color: var(--bad); } }
+
+.ml-move-menu {
+  position: absolute;
+  z-index: 50;
+  min-width: 9rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.3rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.35);
+}
+
+.ml-move-menu-item {
+  text-align: left;
+  padding: 0.4rem 0.55rem;
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+@media (hover: hover) { .ml-move-menu-item:hover { background: var(--bg); } }
+
+/* --- Thread view -------------------------------------------------------- */
+
+.ml-thread-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.ml-thread-view > .ml-note { padding: 0.65rem 1rem; }
+.ml-thread-retry { align-self: flex-start; margin: 0 1rem 0.75rem; }
+
+.ml-thread-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(1rem, 2vw, 1.75rem);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.ml-thread-view-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+
+.ml-thread-subject-head {
+  margin: 0;
+  padding: 1rem clamp(1rem, 2vw, 1.75rem);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.ml-thread-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  background: var(--bg);
+}
+
+.ml-message {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--field);
+}
+.ml-message:last-child { border-bottom: none; }
+
+.ml-message-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  padding: 0.8rem clamp(1rem, 2vw, 1.75rem);
+  color: var(--ink);
+  cursor: pointer;
+}
+@media (hover: hover) { .ml-message-head:hover { background: var(--panel); } }
+.ml-message-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ml-message-open {
+  background: var(--bg);
+}
+.ml-message-open .ml-message-head { border-bottom: 1px solid var(--line); }
+
+.ml-message-from {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-message-avatar { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--field); color: var(--ink); font: 700 var(--t-base) var(--sans); }
+.ml-message-identity { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.ml-message-address { overflow: hidden; color: var(--dim); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
+
+.ml-message-time {
+  margin-left: auto;
+  flex: 0 1 auto;
+  color: var(--dim);
+  font-size: var(--t-xs);
+  text-align: right;
+}
+
+.ml-message-body { padding: 0; }
+
+.ml-message-iframe {
+  display: block;
+  width: 100%;
+  height: 22rem;
+  background: var(--field);
+  border: 0;
+}
+.ml-message-load-images { margin: 0 1.1rem 1rem; }
+
+.ml-message-plain {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: var(--t-base);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.ml-message-attachments:not(:empty) {
+  margin: 0 1rem 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+.ml-message-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+  color: var(--ink);
+  font-size: var(--t-md);
+  text-decoration: none;
+}
+@media (hover: hover) { .ml-message-attachment:hover { color: var(--accent); } }
+.ml-message-attachment:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ml-message-attachment-detail {
+  color: var(--dim);
+  font-size: var(--t-xs);
+}
+
+/* --- Compose ------------------------------------------------------------ */
+
+.ml-compose {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1rem, 2vw, 1.75rem);
+  background: var(--bg);
+}
+
+.ml-compose-form {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 42rem;
+  margin: 0 auto;
+}
+.ml-compose-form .ml-input { box-sizing: border-box; }
+.ml-compose-heading { margin: 0 0 0.35rem; font: 700 var(--t-lg) var(--sans); letter-spacing: -0.02em; }
+.ml-compose-label { margin-bottom: -0.5rem; color: var(--ink); font: 500 var(--t-sm) var(--sans); }
+
+.ml-compose-body {
+  min-height: 14rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.ml-compose-files {
+  width: 100%;
+  color: var(--dim);
+  font-size: var(--t-sm);
+}
+.ml-compose-files::file-selector-button {
+  min-height: 2.5rem;
+  margin-right: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-xs);
+}
+.ml-compose-file-list { min-height: 0; }
+.ml-compose-file-list .ml-note { padding-block: 0.25rem; }
+
+.ml-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.ml-compose-schedule {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ml-compose-schedule-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--dim);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.ml-compose-schedule-toggle input { accent-color: var(--accent); cursor: pointer; }
+
+.ml-compose-schedule-input { max-width: 14rem; }
+
+/* --- Mobile ------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .ml-overlay {
+    place-items: stretch;
+    padding: 0;
+    background: var(--bg);
+  }
+  .ml-panel {
+    position: relative;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: none;
+    border-radius: 0;
+  }
+  .ml-head {
+    min-height: calc(3.75rem + env(safe-area-inset-top));
+    padding: max(0.55rem, env(safe-area-inset-top)) 0.75rem 0.55rem;
+    gap: 0.35rem;
+  }
+  .ml-title { min-width: 0; overflow: hidden; font-size: var(--t-lg); text-overflow: ellipsis; white-space: nowrap; }
+  .ml-connected-heading { display: none; }
+  .ml-connected-row { grid-template-columns: 2.75rem minmax(0, 1fr); gap: 0.65rem; padding: 0.7rem 0.8rem; }
+  .ml-connected-check { display: none; }
+  .ml-connected-toolbar { overflow-x: auto; }
+  .ml-connected-toolbar .ml-btn { flex: none; }
+  .ml-connected-detail { font-size: var(--t-md); }
+  .ml-mobile-nav {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    flex: none;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 50%;
+    color: var(--ink);
+    font-size: var(--t-lg);
+  }
+  .ml-head .ml-compose-fab {
+    position: absolute;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.65rem));
+    z-index: 8;
+    width: 3.65rem;
+    height: 3.65rem;
+    min-height: 3.65rem;
+    margin: 0;
+    padding: 0 0 0.12rem;
+    border-radius: 50%;
+    font-size: var(--t-xl);
+    font-weight: 400;
+    line-height: 1;
+  }
+  .ml-panel-thread-open .ml-compose-fab,
+  .ml-panel-compose-open .ml-compose-fab,
+  .ml-panel-sidebar-open .ml-compose-fab { display: none; }
+
+  .ml-body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .ml-sidebar-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: var(--scrim);
+    border: 0;
+  }
+  .ml-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 10;
+    display: none;
+    width: min(19rem, calc(100% - 3rem));
+    padding: 0.85rem 0.75rem max(0.85rem, env(safe-area-inset-bottom));
+    border-right: 1px solid var(--line);
+  }
+  .ml-panel-sidebar-open .ml-sidebar { display: grid; }
+  .ml-sidebar .ml-input { font-size: var(--t-base); }
+  .ml-folder-row {
+    min-height: 2.75rem;
+    padding: 0.65rem 0.6rem;
+  }
+  .ml-folder-add { grid-template-columns: 1fr; }
+  .ml-folder-add .ml-btn { width: 100%; min-height: 2.75rem; }
+
+  .ml-list-toolbar { display: none; }
+  .ml-list-toolbar-active {
+    display: flex;
+    min-height: 3.5rem;
+    padding: 0.35rem 0.75rem;
+    background: var(--panel);
+  }
+  .ml-list-toolbar > .ml-thread-check { display: none; }
+  .ml-list-bulk-actions { width: 100%; }
+  .ml-list-bulk-count { flex: 1; color: var(--ink); }
+  .ml-list-bulk-actions .ml-icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: var(--t-base);
+  }
+  .ml-thread-list { padding-bottom: max(5.75rem, calc(env(safe-area-inset-bottom) + 5rem)); }
+  .ml-temp > .ml-temp-list { padding-bottom: max(5.75rem, calc(env(safe-area-inset-bottom) + 5rem)); }
+  .ml-thread-row {
+    display: block;
+    min-height: 4.75rem;
+    padding: 0;
+    overflow: hidden;
+    border-bottom: 0;
+    touch-action: pan-y;
+  }
+  @media (hover: hover) { .ml-thread-row:hover { background: transparent; } }
+  /* Everywhere but Trash, swipe only ever reveals Delete (left). In Trash
+     it is two-way: left permanently deletes, right restores, both real
+     buttons on the same row with CSS showing only the one the current
+     drag direction faces. Archive lives in the long-press sheet instead of
+     a swipe direction. The revealed surface IS the button: a solid colour
+     field with no floating pill drawn on top of it (that was two
+     overlapping controls, not one). */
+  .ml-thread-swipe-reveal {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  .ml-thread-row-swiping-left .ml-thread-swipe-reveal,
+  .ml-thread-row-swiping-right .ml-thread-swipe-reveal { opacity: 1; }
+  /* Stacked exactly on top of each other (not side by side): in Trash two
+     of these share one reveal area, and only one is ever meant to be seen
+     at a time -- the visibility rule below, not layout, is what picks
+     which. Each still fills the whole area independently. */
+  .ml-thread-swipe-action {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 1.35rem;
+    border: none;
+    font-size: var(--t-xs);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ml-thread-swipe-action svg { flex-shrink: 0; }
+  .ml-thread-swipe-delete { justify-content: flex-end; background: var(--bad); color: var(--bg); }
+  .ml-thread-swipe-restore { justify-content: flex-start; background: var(--ink); color: var(--bg); }
+  /* Only relevant in Trash, where both buttons exist in the DOM at once --
+     elsewhere there is exactly one and no "-swiping-right" class ever
+     applies (onTouchMove clamps a rightward drag to 0 there). */
+  .ml-thread-row-swiping-left .ml-thread-swipe-restore,
+  .ml-thread-row-swiping-right .ml-thread-swipe-delete { visibility: hidden; }
+  .ml-thread-row-swiping-left .ml-thread-swipe-delete,
+  .ml-thread-row-swiping-right .ml-thread-swipe-restore { visibility: visible; }
+  .ml-thread-row-content {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.65rem;
+    min-height: 4.75rem;
+    padding: 0.72rem 0.8rem;
+    transform: translateX(var(--ml-swipe-x, 0));
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    background: var(--field);
+    border-bottom: 1px solid var(--line);
+  }
+  /* No transition while a finger is actively dragging it -- the row must
+     track 1:1 with the touch point, not lag behind an eased animation. */
+  .ml-thread-row-dragging .ml-thread-row-content { transition: none; }
+  .ml-thread-row-committing .ml-thread-row-content {
+    transition: transform 220ms ease, opacity 220ms ease;
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  .ml-thread-row-selected .ml-thread-row-content {
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  }
+  .ml-thread-row-content > .ml-thread-check,
+  .ml-thread-hover-actions { display: none; }
+  .ml-thread-avatar {
+    grid-column: 1;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--ink);
+    font-size: var(--t-base);
+    font-weight: 700;
+    line-height: 1;
+  }
+  .ml-thread-avatar-tone-0 { background: #55756f; }
+  .ml-thread-avatar-tone-1 { background: #697358; }
+  .ml-thread-avatar-tone-2 { background: #6b6680; }
+  .ml-thread-avatar-tone-3 { background: #7b655d; }
+  .ml-thread-avatar-tone-4 { background: #596d7a; }
+  .ml-thread-avatar-selected {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .ml-thread-row-content .ml-thread-open {
+    grid-column: 2;
+    display: grid;
+    align-items: start;
+    gap: 0.05rem;
+    padding: 0.02rem 0;
+  }
+  .ml-thread-sender {
+    max-width: none;
+    font-size: var(--t-base);
+    line-height: 1.25;
+  }
+  .ml-thread-subject {
+    font-size: var(--t-md);
+    line-height: 1.35;
+  }
+  .ml-thread-row-unread .ml-thread-sender::before { display: none; }
+  .ml-thread-row-unread .ml-thread-subject {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .ml-thread-row-content .ml-thread-time {
+    grid-column: 3;
+    grid-row: 1;
+    padding-top: 0.12rem;
+    font-size: var(--t-xs);
+  }
+  @media (hover: hover) { .ml-thread-row:hover .ml-thread-time { opacity: 1; } }
+
+  /* Search owns a simpler row renderer, so keep its no-checkbox rows usable
+     even though swipe/selection only belongs to the folder list. */
+  .ml-thread-row-nocheck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.6rem;
+    min-height: 4rem;
+    padding: 0.75rem 0.8rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .ml-thread-row-nocheck .ml-thread-open { display: grid; gap: 0.05rem; }
+  .ml-thread-row-nocheck .ml-thread-time { grid-column: 2; grid-row: 1; padding-top: 0.12rem; }
+
+  .ml-btn { min-height: 2.75rem; }
+  .ml-panel-thread-open .ml-head { display: none; }
+  .ml-panel-thread-open .ml-sidebar,
+  .ml-panel-compose-open .ml-sidebar { display: none; }
+  .ml-panel-thread-open .ml-body,
+  .ml-panel-compose-open .ml-body { grid-template-columns: minmax(0, 1fr); }
+  .ml-thread-view-head {
+    gap: 0.45rem;
+    padding: max(0.45rem, env(safe-area-inset-top)) 0.65rem 0.45rem;
+  }
+  .ml-thread-view-actions {
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.2rem;
+  }
+  .ml-thread-view-actions .ml-btn { padding-inline: 0.45rem; }
+  .ml-thread-subject-head { padding: 0.9rem 1rem; font-size: var(--t-base); }
+  .ml-thread-messages { padding-inline: 0; }
+  .ml-message-head { padding: 0.8rem 0.85rem; gap: 0.5rem; }
+  .ml-message-body { padding: 0; }
+  .ml-message-attachments:not(:empty) { margin-inline: 0.85rem; }
+  .ml-message-iframe { height: 18rem; }
+
+  .ml-compose {
+    padding: 0.8rem 0.85rem max(1rem, env(safe-area-inset-bottom));
+  }
+  .ml-compose-form { max-width: none; min-height: 100%; }
+  .ml-compose-heading { display: none; }
+  .ml-compose-form .ml-input { font-size: var(--t-base); }
+  .ml-compose-body { min-height: 9rem; resize: none; }
+  .ml-compose-schedule { flex-wrap: wrap; }
+  .ml-compose-schedule-toggle { min-height: 2.75rem; }
+  .ml-compose-schedule-toggle input { width: 1.1rem; height: 1.1rem; }
+  .ml-compose-schedule-input { max-width: none; }
+
+  /* Long-press action sheet -- the touch equivalent of the desktop hover
+     icons, and where Archive lives now that swipe is delete-only. Opaque
+     scrim and a transform/opacity-only entrance, no backdrop-filter: this
+     runs on hardware with GPU acceleration off, where a blur is a full
+     software repaint every frame (see the Temp Mail restyle notes). */
+  .ml-row-sheet-wrap { position: absolute; inset: 0; z-index: 30; }
+  .ml-sheet-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    border: none;
+    padding: 0;
+  }
+  .ml-row-sheet {
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: calc(0.6rem + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.4rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.45);
+    animation: ml-sheet-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes ml-sheet-in {
+    from { transform: translateY(0.75rem); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .ml-row-sheet-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.85rem 0.9rem;
+    background: none;
+    border: none;
+    border-radius: var(--r-md);
+    color: var(--ink);
+    font-size: var(--t-md);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ml-row-sheet-item:active { background: var(--bg); }
+  .ml-row-sheet-item svg { flex-shrink: 0; color: var(--dim); }
+  .ml-row-sheet-item-danger { color: var(--bad); }
+  .ml-row-sheet-item-danger svg { color: var(--bad); }
+}
+
+/* --- App panes -----------------------------------------------------------
+   Every app opens the same way: the whole screen under the tab bar on a
+   phone, and a full pane beside the rail on a computer. Both stay tappable,
+   so no app needs a Close button. Last in the
+   file on purpose: it replaces each app's own window size. */
+.settings-overlay, .gym-overlay, .wishlist-overlay, .finance-overlay, .tm-overlay, .ml-overlay {
+  inset: 0 0 0 var(--rail);
+  padding: 0;
+  place-items: stretch;
+  background: var(--bg);
+}
+.settings-panel, .gym-panel, .wishlist-panel, .finance-panel, .tm-panel, .ml-panel {
+  width: 100%; max-width: none;
+  height: 100dvh; max-height: 100dvh;
+  border: 0; border-radius: 0;
+  background: radial-gradient(34rem 22rem at 10% -14%, rgba(124, 92, 255, 0.13), transparent 70%), var(--bg);
+}
+.settings-head, .gym-head, .wishlist-head, .finance-head, .tm-head, .ml-head { background: transparent; }
+.settings-title, .gym-title, .wishlist-title, .finance-title, .tm-title, .ml-title { font-weight: 700; letter-spacing: -0.03em; }
+@media (max-width: 860px) {
+  .settings-head, .gym-head, .wishlist-head, .finance-head, .tm-head { padding-top: max(0.875rem, env(safe-area-inset-top)); }
+  .settings-body, .gym-body, .wishlist-body, .finance-body { padding-bottom: calc(var(--bar) + 0.5rem); }
+  /* Mail pins its own bars and buttons to the bottom edge, so it ends above
+     the tab bar instead of running under it. */
+  .tm-panel, .ml-panel { height: calc(100dvh - var(--bar)); max-height: none; }
+}
+@media (max-width: 860px) {
+  .settings-head, .gym-head, .wishlist-head, .finance-head, .tm-head { padding-inline: 1.25rem; min-height: 4.25rem; border-bottom: 0; }
+  .settings-body, .gym-body, .wishlist-body, .finance-body, .tm-body { padding-inline: 1rem; padding-top: 0.25rem; }
+}
+@media (min-width: 861px) {
+  .ml-head { padding: 1.5rem 2.5rem 1.125rem; }
+  /* One centred column per app, its heading on the same edge as its content. */
+  .settings-panel, .wishlist-panel, .tm-panel { --column: 46rem; }
+  .gym-panel, .finance-panel { --column: 76rem; }
+  .settings-head, .gym-head, .wishlist-head, .finance-head, .tm-head { padding: 2rem max(2.5rem, (100% - var(--column)) / 2) 1rem; border-bottom: 0; }
+  .settings-body, .gym-body, .wishlist-body, .finance-body, .tm-body, .finance-add-menu { padding-inline: max(2.5rem, (100% - var(--column)) / 2); }
+  .finance-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+  .settings-title, .gym-title, .wishlist-title, .finance-title, .tm-title, .ml-title { font-size: 1.75rem; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dock { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Shared navigation and touch feedback */
+.app-link { display:inline-flex; align-items:center; gap:.55rem; justify-content:center; color:var(--ink); text-decoration:none; min-width:44px; min-height:44px; flex:none; border-radius:50%; }
+.app-link:active { background:var(--field); transform:scale(.94); }
+.greeting { position:relative; padding-right:3rem; }
+.greeting .app-link { position:absolute; top:0; right:0; }
+.tile-label { font-size:clamp(11px, 3vw, 13px); }
+.settings-head,.gym-head,.wishlist-head,.tm-head,.finance-head { display:flex; align-items:center; gap:.5rem; }
+:is(.gym-head,.wishlist-head,.tm-head) .app-link:last-child { margin-left:auto; }
+:is(.settings-head,.tm-head,.finance-head,.wishlist-head,.gym-head) h1 { min-width:0; overflow-wrap:anywhere; }
+.finance-head { flex-wrap:wrap; }
+.finance-head-actions { margin-left:auto; max-width:100%; align-items:center; }
+.habits [data-level=warm] { color:#ffc581; }
+.habits [data-level=hot] { color:#ff766f; font-weight:650; }
+.todo-row:has(.todo-children) { flex-wrap:wrap; row-gap:0; }
+.todo-children { flex-basis:100%; list-style:none; margin:0 0 .5rem .7rem; padding-left:1rem; border-left:1px solid var(--line); min-width:0; }
+.todo-child { display:flex; align-items:center; gap:.65rem; min-height:44px; }
+.todo-child:has(:checked) .todo-title { text-decoration:line-through; color:var(--dim); }
+.ml-sidebar .app-link { justify-content:flex-start; border-radius:var(--r-sm); padding:.5rem; font-size:var(--t-sm); white-space:normal; }
+.ml-list-pane { background:linear-gradient(160deg,rgba(150,165,240,.045),transparent 60%); }
+.ml-thread-row { padding-block:1rem; border-color:var(--line); }
+.ml-thread-row-unread { background:rgba(149,157,251,.065); }
+.ml-thread-sender { letter-spacing:-.015em; }
+.ml-compose-actions { position:sticky; bottom:0; background:var(--bg); padding:.55rem 0; flex-wrap:wrap; }
+@media (min-width:1150px) {
+  .ml-panel-thread-open .ml-body { grid-template-columns:14rem minmax(19rem, 32%) minmax(0,1fr); }
+  .ml-panel-thread-open .ml-list-pane { display:flex; flex-direction:column; border-right:1px solid var(--line); }
+}
+@keyframes page-slide { from { opacity:.6; translate:28px 0; } }
+@keyframes habit-press { 45% { scale:1.13; } }
+@keyframes streak-earned {
+  from { opacity:.65; translate:0 3px; }
+  55% { scale:1.07; }
+}
+:is(.gym-body,.settings-body,.wishlist-body,.finance-body,.todo-sheet) {
+  animation:page-slide .27s cubic-bezier(.18,.84,.24,1);
+}
+:is(.habit-row,.todo-child,.app-link) { transition:scale .18s ease,background-color .18s ease; }
+:is(.habit-row,.todo-child,.tile):not(.dragging):active { scale:.97; }
+.habit-row:not(.dragging):active .check { animation:habit-press .26s ease-out; }
+.habit-completed .check { animation:habit-press .32s ease-out; }
+.habit-completed .habit-streak { animation:streak-earned .32s cubic-bezier(.18,.84,.24,1); transform-origin:left center; }
+.dragging { transition:none; }
+
+.ml-head .app-link:first-of-type { margin-left:auto; }
+input::placeholder, textarea::placeholder, .gym-input::placeholder { color:#a5aec1; opacity:1; }

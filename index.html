@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- maximum-scale=1, user-scalable=no: this is a single-user app on a phone
+     that is meant to behave like an app, not a page. Safari on iOS ignores
+     both for pinch (that is blocked in client/core/zoom-lock.js instead), but
+     they do stop Chrome on Android and the double-tap zoom everywhere. The
+     third cause of unwanted zoom is not here at all: iOS zooms the page when
+     you focus an input whose font-size is under 16px, which every control in
+     this app was -- see the 16px rule in the mobile block of app.css. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="theme-color" content="#060609">
+<!-- Pinned by tests/client/csp-policy.test.js. style-src stays 'self' with no
+     'unsafe-inline': CSSOM writes (el.style.x, style.setProperty) are not
+     governed by CSP, so the runtime drag offsets and column counts work; only
+     style="..." markup and setAttribute("style") are blocked.
+     cloudflareinsights.com is the zone's own injected analytics beacon.
+     frame-ancestors is not here: browsers ignore it in a meta tag, so
+     src/index.js sends it (and X-Frame-Options) as a header. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://rvfvqtnrdpuzfzvgdvqa.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>AndrewOS</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<div id="root"></div>
+<script src="./bridge.js"></script><script src="./app.js"></script>
+</body>
+</html>
