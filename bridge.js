@@ -1,26 +1,21 @@
 (() => {
   const native = window.fetch.bind(window);
-  const endpoint = 'https://rvfvqtnrdpuzfzvgdvqa.supabase.co/functions/v1/andrewos';
-  const key = 'andrewos.session';
+  const endpoint = "https://andrewos-sync.samuellevans.workers.dev";
+  const key = "andrewos.cloudflare.session";
   window.fetch = async (path, init = {}) => {
-    if (typeof path !== 'string' || !path.startsWith('/api/')) return native(path, init);
+    if (typeof path !== "string" || !path.startsWith("/api/")) return native(path, init);
+    const headers = new Headers(init.headers);
     const session = localStorage.getItem(key);
-    if (path === '/api/sessions' && !session) return new Response(null, {status:401});
-    if (path === '/api/setup' && !localStorage.getItem('andrewos.claim')) {
-      alert('Finish initial setup in the browser used to deploy AndrewOS.');
-      return new Response(null, {status:403});
+    if (session) headers.set("x-session", session);
+    if (path === "/api/setup") {
+      const code = window.prompt("AndrewOS setup code");
+      if (!code) return new Response(null, {status:403});
+      headers.set("x-setup-key", code.trim());
     }
-    const headers = {'content-type':'application/json'};
-    if (session) headers['x-session'] = session;
-    if (path === '/api/setup') headers['x-claim'] = localStorage.getItem('andrewos.claim');
-    const res = await native(endpoint + path, {...init, headers, cache:'no-store', credentials:'omit', redirect:'error'});
-    if (res.ok && ['/api/login','/api/setup','/api/password'].includes(path)) {
-      const result = await res.clone().json();
-      if (result.session) localStorage.setItem(key,result.session);
-      localStorage.removeItem('andrewos.claim');
-    }
-    if ((res.ok && ['/api/logout','/api/sessions/revoke-all'].includes(path)) ||
-        (res.status === 401 && path === '/api/sessions' && session === localStorage.getItem(key))) localStorage.removeItem(key);
+    const res = await native(endpoint + path, {...init, headers, cache:"no-store", credentials:"omit", redirect:"error"});
+    if (res.ok && res.headers.has("x-session")) localStorage.setItem(key, res.headers.get("x-session"));
+    if ((res.ok && ["/api/logout","/api/sessions/revoke-all"].includes(path)) ||
+        (res.status === 401 && session === localStorage.getItem(key))) localStorage.removeItem(key);
     return res;
   };
 })();
